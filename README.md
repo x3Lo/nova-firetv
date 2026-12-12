@@ -1,0 +1,40 @@
+# Nova : écran d'accueil léger pour Fire TV
+
+Launcher (écran d'accueil) natif pour les **vieux Fire TV** (testé sur le Fire TV Stick 2e génération, `tank`, Fire OS 5.2.9.5 / Android 5.1), au design épuré inspiré de l'Apple TV.
+
+- **Ultra léger** : APK de ~25 Ko, environ 27 Mo en mémoire (l'accueil Amazon en prend plus de 110).
+- **Sans dépendance** : Java + framework Android uniquement, sans AndroidX, sans Flutter, sans Gradle.
+- **Design** : fond sombre en dégradé, horloge et date, grandes tuiles arrondies avec les bannières officielles des applis, et au focus un agrandissement doux, une ombre, un reflet et le nom de l'appli. L'animation est pilotée image par image : elle reste fluide même avec les animations système à 0.
+- **Favoris** (rangée du haut), grille de toutes les applis, et rangée **Réglages** (Réseau, Affichage et sons, Applications, Télécommandes, Préférences, Mon Fire TV).
+- **Bouton ☰ Menu** (ou appui long sur OK) : ajouter ou retirer des favoris, les déplacer, masquer une appli, tout réafficher.
+
+## Compiler
+
+Il faut le SDK Android (build-tools 34, platform 34) et le JDK d'Android Studio. Le script vise Windows et Git Bash, mais s'adapte facilement :
+
+```
+sh build.sh   # -> build/nova.apk
+```
+
+## Installer comme écran d'accueil (Fire TV **rooté**)
+
+Fire OS force son propre accueil. Avec le root, on désactive uniquement les deux écrans d'accueil Amazon, et non le paquet entier, car les Paramètres Fire TV vivent dans le même paquet :
+
+```
+adb install build/nova.apk
+adb shell "su -c 'pm disable com.amazon.firehomestarter/.HomeStarterActivity'"
+adb shell "su -c 'pm disable com.amazon.tv.launcher/.ui.HomeActivity_vNext'"
+```
+
+Pour revenir à l'accueil Amazon :
+
+```
+adb shell "su -c 'pm enable com.amazon.firehomestarter/.HomeStarterActivity'"
+adb shell "su -c 'pm enable com.amazon.tv.launcher/.ui.HomeActivity_vNext'"
+```
+
+Les écrans « Affichage et sons » et « Préférences » sont protégés par Amazon : Nova les ouvre via `su`. Il faut autoriser Nova dans Magisk.
+
+> ⚠️ N'ouvrez pas `com.amazon.tv.launcher/.ui.MainSettingsActivity` directement : sur Fire OS 5.2.9.5, ça bloque le système jusqu'au redémarrage.
+
+Sans root, Nova s'installe et fonctionne comme une appli normale, mais le bouton HOME ramène à l'accueil Amazon.

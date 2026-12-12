@@ -1,0 +1,91 @@
+package app.nova.firetv;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Favoris (ordonnés) et applis masquées, stockés localement. */
+final class Prefs {
+    private static final String FILE = "nova";
+
+    /** Favoris par défaut (ceux qui ne sont pas installés sont ignorés). */
+    private static final String[] DEFAULT_FAVORITES = {
+            "com.netflix.ninja", "com.amazon.firetv.youtube", "com.amazon.firebat",
+            "com.canal.android.canal", "fr.tf1.mytf1", "fr.m6.m6replay.firetv",
+            "tv.twitch.android.viewer", "com.spotify.tv.android",
+    };
+
+    /** Masqués par défaut : le launcher, l'accueil Amazon, les doublons de réglages, Kids, le lecteur Prime (FireTV Player), les outils système. */
+    private static final String[] DEFAULT_HIDDEN = {
+            "app.nova.firetv", "com.amazon.tv.launcher", "com.amazon.firehomestarter",
+            "com.amazon.tv.settings.v2", "com.android.settings", "com.amazon.tahoe",
+            "com.amazon.tv.livetv", "com.amazon.ftv.screensaver",
+            "com.amazon.avod", "com.amazon.ftv.profilepicker", "com.amazon.ssm", "com.amazon.hedwig",
+            "com.android.providers.downloads.ui", "com.imdb.livingroom.firetv",
+    };
+
+    private final SharedPreferences sp;
+
+    Prefs(Context c) {
+        sp = c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        if (!sp.getBoolean("init", false)) {
+            sp.edit()
+                    .putString("fav", join(Arrays.asList(DEFAULT_FAVORITES)))
+                    .putString("hidden", join(Arrays.asList(DEFAULT_HIDDEN)))
+                    .putBoolean("init", true)
+                    .apply();
+        }
+    }
+
+    List<String> favorites() { return split(sp.getString("fav", "")); }
+
+    Set<String> hidden() { return new HashSet<>(split(sp.getString("hidden", ""))); }
+
+    boolean isFavorite(String pkg) { return favorites().contains(pkg); }
+
+    void toggleFavorite(String pkg) {
+        List<String> f = favorites();
+        if (!f.remove(pkg)) f.add(pkg);
+        sp.edit().putString("fav", join(f)).apply();
+    }
+
+    /** Déplace un favori de dir cases (-1 = vers la gauche, +1 = vers la droite). */
+    void moveFavorite(String pkg, int dir) {
+        List<String> f = favorites();
+        int i = f.indexOf(pkg), j = i + dir;
+        if (i < 0 || j < 0 || j >= f.size()) return;
+        f.set(i, f.get(j));
+        f.set(j, pkg);
+        sp.edit().putString("fav", join(f)).apply();
+    }
+
+    void hide(String pkg) {
+        Set<String> h = hidden();
+        h.add(pkg);
+        List<String> f = favorites();
+        f.remove(pkg);
+        sp.edit().putString("hidden", join(new ArrayList<>(h))).putString("fav", join(f)).apply();
+    }
+
+    /** Réaffiche tout, sauf ce qui ne doit jamais apparaître (le launcher et l'accueil Amazon). */
+    void unhideAll() {
+        sp.edit().putString("hidden", "app.nova.firetv,com.amazon.tv.launcher,com.amazon.firehomestarter").apply();
+    }
+
+    private static List<String> split(String s) {
+        List<String> out = new ArrayList<>();
+        for (String p : s.split(",")) if (!p.trim().isEmpty()) out.add(p.trim());
+        return out;
+    }
+
+    private static String join(List<String> l) {
+        StringBuilder b = new StringBuilder();
+        for (String s : l) { if (b.length() > 0) b.append(','); b.append(s); }
+        return b.toString();
+    }
+}
