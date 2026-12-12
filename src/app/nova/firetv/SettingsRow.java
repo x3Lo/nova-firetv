@@ -60,7 +60,7 @@ final class SettingsRow extends LinearLayout implements Runnable {
     @Override
     public void run() {
         long now = SystemClock.uptimeMillis();
-        float k = 1f - (float) Math.exp(-Math.max(1, now - t0) / 55f);
+        float k = 1f - (float) Math.exp(-Math.min(Math.max(1, now - t0), 24) / 55f);
         t0 = now;
         p += (target - p) * k;
         if (Math.abs(target - p) < 0.004f) p = target;

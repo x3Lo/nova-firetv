@@ -146,7 +146,7 @@ final class Tile extends LinearLayout implements Runnable {
     @Override
     public void run() {
         long now = SystemClock.uptimeMillis();
-        float dt = Math.max(1, now - last);
+        float dt = Math.min(Math.max(1, now - last), 24); // image en retard : pas de saut
         last = now;
         float k = 1f - (float) Math.exp(-dt / 60f); // ~180 ms pour atteindre la cible
         p += (target - p) * k;

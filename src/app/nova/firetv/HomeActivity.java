@@ -54,7 +54,7 @@ public class HomeActivity extends Activity {
     private Drawable heroCurrent, heroNeutral;
     private final Map<String, Drawable> heroCache = new HashMap<>();
     private AppEntry heroPending;
-    private ScrollView scroll;
+    private SmoothScroll.Vertical scroll;
     private LinearLayout content, statsRow;
     private TextView greeting, date, clock;
     private TextView sTemp, sCpu, sRam, sStorage, sWifi, sUptime;
@@ -149,7 +149,7 @@ public class HomeActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         while (!layers.isEmpty()) popLayer();
-        scroll.smoothScrollTo(0, 0);
+        scroll.glideTo(0);
         if (firstTile != null) firstTile.requestFocus();
     }
 
@@ -328,7 +328,7 @@ public class HomeActivity extends Activity {
         t.setOnClickListener(v -> launch(e));
         t.setOnLongClickListener(v -> { showOptions(e); return true; });
         t.onFocus = () -> {
-            if (topRow) scroll.smoothScrollTo(0, 0);
+            if (topRow) scroll.glideTo(0);
             requestHero(e);
         };
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
@@ -445,19 +445,28 @@ public class HomeActivity extends Activity {
     private void requestHero(AppEntry e) {
         heroPending = e;
         h.removeCallbacks(heroApply);
-        h.postDelayed(heroApply, 140);
+        h.postDelayed(heroApply, 260);
     }
 
     private void applyHero() {
-        Drawable target = heroNeutral;
         AppEntry e = heroPending;
         if (prefs.dynamicBackground() && e != null && e.banner instanceof BitmapDrawable) {
-            target = heroCache.get(e.pkg);
-            if (target == null) {
-                target = blurred(((BitmapDrawable) e.banner).getBitmap());
-                heroCache.put(e.pkg, target);
-            }
+            Drawable cached = heroCache.get(e.pkg);
+            if (cached != null) { showHero(cached); return; }
+            final Bitmap src = ((BitmapDrawable) e.banner).getBitmap();
+            new Thread(() -> {
+                Drawable d = blurred(src); // calcul hors du fil d'affichage : pas d'à-coup
+                runOnUiThread(() -> {
+                    heroCache.put(e.pkg, d);
+                    if (heroPending == e) showHero(d);
+                });
+            }, "nova-blur").start();
+        } else {
+            showHero(heroNeutral);
         }
+    }
+
+    private void showHero(Drawable target) {
         if (target == heroCurrent) return;
         TransitionDrawable td = new TransitionDrawable(new Drawable[]{heroCurrent, target});
         td.setCrossFadeEnabled(true);
