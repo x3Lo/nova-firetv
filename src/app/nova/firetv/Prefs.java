@@ -85,6 +85,10 @@ final class Prefs {
 
     void setDynamicBackground(boolean v) { sp.edit().putBoolean("dynbg", v).apply(); }
 
+    boolean sounds() { return sp.getBoolean("sounds", true); }
+
+    void setSounds(boolean v) { sp.edit().putBoolean("sounds", v).apply(); }
+
     private static List<String> split(String s) {
         List<String> out = new ArrayList<>();
         for (String p : s.split(",")) if (!p.trim().isEmpty()) out.add(p.trim());

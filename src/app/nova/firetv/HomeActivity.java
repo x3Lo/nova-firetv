@@ -58,7 +58,18 @@ public class HomeActivity extends Activity {
     private LinearLayout content, statsRow;
     private TextView greeting, date, clock;
     private TextView sTemp, sCpu, sRam, sStorage, sWifi, sUptime;
-    private FrameLayout overlay;
+    private Sounds sounds;
+    private final List<Layer> layers = new ArrayList<>();
+    private Layer folderLayer;
+    private LinearLayout folderGrid;
+    private List<AppEntry> folderApps = new ArrayList<>();
+
+    /** Écran posé par-dessus l'accueil (dossier, réglages, menu) ; Retour le ferme. */
+    static final class Layer {
+        View view;
+        View returnFocus;
+        Runnable onBack;
+    }
     private List<AppEntry> apps = new ArrayList<>();
     private String appsSignature = "";
     private String focusPkg;
@@ -77,6 +88,7 @@ public class HomeActivity extends Activity {
         super.onCreate(b);
         dp = getResources().getDisplayMetrics().density;
         prefs = new Prefs(this);
+        sounds = new Sounds(this, prefs.sounds());
 
         root = new FrameLayout(this);
         root.setBackgroundColor(Theme.BG_BOTTOM);
@@ -94,7 +106,7 @@ public class HomeActivity extends Activity {
                 new int[]{0x99000000, 0x40000000, 0xB3000000, 0xF2000000}));
         root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
 
-        scroll = new ScrollView(this);
+        scroll = new SmoothScroll.Vertical(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFillViewport(true);
         scroll.setClipChildren(false);
@@ -120,6 +132,12 @@ public class HomeActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        sounds.release();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         h.removeCallbacks(tick);
@@ -130,21 +148,49 @@ public class HomeActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        closeOverlay();
+        while (!layers.isEmpty()) popLayer();
         scroll.smoothScrollTo(0, 0);
         if (firstTile != null) firstTile.requestFocus();
     }
 
     @Override
     public void onBackPressed() {
-        if (overlay != null) closeOverlay(); // un écran d'accueil ne se ferme pas
+        if (layers.isEmpty()) return; // un écran d'accueil ne se ferme pas
+        sounds.back();
+        Layer top = layers.get(layers.size() - 1);
+        if (top.onBack != null) top.onBack.run(); else popLayer();
     }
 
+    /**
+     * Navigation à la télécommande gérée par Nova : focus suivant + son doux de Nova
+     * (au lieu du son système de Fire OS), sélection avec son, touche Menu.
+     */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        if (e.getKeyCode() == KeyEvent.KEYCODE_MENU && e.getAction() == KeyEvent.ACTION_UP && overlay == null) {
-            View f = getCurrentFocus();
-            if (f instanceof Tile) { showOptions(((Tile) f).entry); return true; }
+        int code = e.getKeyCode();
+        int dir = code == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP
+                : code == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN
+                : code == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT
+                : code == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT : 0;
+        View cur = getCurrentFocus();
+        if (dir != 0 && cur != null) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                View next = cur.focusSearch(dir);
+                if (next != null && next != cur && next.requestFocus(dir)) sounds.focus();
+            }
+            return true;
+        }
+        if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)
+                && e.getAction() == KeyEvent.ACTION_UP && cur != null && cur.isClickable()) {
+            sounds.select();
+        }
+        if (code == KeyEvent.KEYCODE_MENU) {
+            if (e.getAction() == KeyEvent.ACTION_UP && cur instanceof Tile
+                    && (layers.isEmpty() || layers.get(layers.size() - 1) == folderLayer)) {
+                sounds.select();
+                showOptions(((Tile) cur).entry);
+            }
+            return true;
         }
         return super.dispatchKeyEvent(e);
     }
@@ -227,7 +273,7 @@ public class HomeActivity extends Activity {
                 if (firstTile == null) firstTile = t;
                 if (favs.get(i).pkg.equals(focusPkg)) toFocus = t;
             }
-            HorizontalScrollView hs = new HorizontalScrollView(this);
+            HorizontalScrollView hs = new SmoothScroll.Horizontal(this);
             hs.setHorizontalScrollBarEnabled(false);
             hs.setClipChildren(false);
             hs.setClipToPadding(false);
@@ -236,43 +282,45 @@ public class HomeActivity extends Activity {
             content.addView(hs, new LinearLayout.LayoutParams(-1, -2));
         }
 
-        // Toutes les applis (hors favoris et masquées) : grille
+        // Les autres applis vont dans le dossier « Applications »
         List<AppEntry> rest = new ArrayList<>();
         for (AppEntry a : apps) if (!hidden.contains(a.pkg) && !favs.contains(a)) rest.add(a);
-        if (!rest.isEmpty()) {
-            content.addView(sectionTitle("Applications"));
-            toFocus = grid(rest, toFocus);
+        folderApps = rest;
+
+        // Rangée du bas : dossier Applications + Réglages
+        LinearLayout bottom = hRow();
+        List<AppEntry> tiles = new ArrayList<>();
+        if (!rest.isEmpty()) tiles.add(appsFolder(rest));
+        tiles.add(Apps.settingsTile());
+        for (int i = 0; i < tiles.size(); i++) {
+            Tile t = tile(tiles.get(i), 150, 84, bottom, i, false);
+            if (firstTile == null) firstTile = t;
+            if (tiles.get(i).pkg.equals(focusPkg)) toFocus = t;
         }
-
-        // Une seule tuile « Réglages », en bas : Fire TV + Nova dans un panneau
-        List<AppEntry> settingsRow = new ArrayList<>();
-        settingsRow.add(Apps.settingsTile());
-        toFocus = grid(settingsRow, toFocus);
-
-        Tile f = toFocus != null ? toFocus : firstTile;
-        if (f != null && overlay == null) f.post(f::requestFocus);
-    }
-
-    private Tile grid(List<AppEntry> list, Tile toFocus) {
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
         box.setClipChildren(false);
         box.setClipToPadding(false);
-        box.setPadding(px(4), px(16), px(4), px(12));
-        LinearLayout row = null;
-        for (int i = 0; i < list.size(); i++) {
-            if (i % COLS == 0) {
-                row = hRow();
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-                lp.bottomMargin = px(30);
-                box.addView(row, lp);
-            }
-            Tile t = tile(list.get(i), 150, 84, row, i % COLS, false);
-            if (firstTile == null) firstTile = t;
-            if (list.get(i).pkg.equals(focusPkg)) toFocus = t;
-        }
+        box.setPadding(px(4), px(4), px(4), px(12));
+        box.addView(bottom);
         content.addView(box, new LinearLayout.LayoutParams(-1, -2));
-        return toFocus;
+
+        if (folderLayer != null) fillFolder();
+        Tile f = toFocus != null ? toFocus : firstTile;
+        if (f != null && layers.isEmpty()) f.post(f::requestFocus);
+    }
+
+    private AppEntry appsFolder(List<AppEntry> rest) {
+        AppEntry e = new AppEntry();
+        e.pkg = "nova:apps";
+        e.action = "nova:apps";
+        e.label = "Applications";
+        e.captionAlways = true;
+        e.minis = new ArrayList<>();
+        for (AppEntry a : rest) {
+            if (a.icon != null) e.minis.add(a.icon);
+            if (e.minis.size() == 6) break;
+        }
+        return e;
     }
 
     private Tile tile(AppEntry e, int w, int hDp, LinearLayout row, int index, boolean topRow) {
@@ -443,12 +491,59 @@ public class HomeActivity extends Activity {
         return bd;
     }
 
+    // ---------------------------------------------------------------- écrans superposés
+
+    private void pushLayer(View v, View focus, Runnable onBack) {
+        Layer l = new Layer();
+        l.view = v;
+        l.returnFocus = getCurrentFocus();
+        l.onBack = onBack;
+        root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        layers.add(l);
+        if (focus != null) focus.requestFocus();
+        updateFocusBlocking();
+    }
+
+    private void popLayer() {
+        if (layers.isEmpty()) return;
+        Layer l = layers.remove(layers.size() - 1);
+        if (l == folderLayer) { folderLayer = null; folderGrid = null; }
+        updateFocusBlocking();
+        root.removeView(l.view);
+        View f = l.returnFocus;
+        if (f == null || !f.isAttachedToWindow() || !f.isShown()) f = fallbackFocus();
+        if (f != null) f.requestFocus();
+    }
+
+    /** Seul l'écran du dessus peut recevoir le focus (rien ne « fuit » vers l'accueil derrière). */
+    private void updateFocusBlocking() {
+        int n = layers.size();
+        scroll.setDescendantFocusability(n == 0 ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        for (int i = 0; i < n; i++) {
+            ((ViewGroup) layers.get(i).view).setDescendantFocusability(
+                    i == n - 1 ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+    }
+
+    private View fallbackFocus() {
+        View top = layers.isEmpty() ? content : layers.get(layers.size() - 1).view;
+        if (focusPkg != null && top instanceof ViewGroup) {
+            Tile t = findTile((ViewGroup) top, focusPkg);
+            if (t != null) return t;
+        }
+        ArrayList<View> fs = new ArrayList<>();
+        top.addFocusables(fs, View.FOCUS_DOWN);
+        return fs.isEmpty() ? null : fs.get(0);
+    }
+
     // ---------------------------------------------------------------- actions
 
     private void launch(AppEntry e) {
         try {
             if ("nova:settings".equals(e.action)) {
-                showNovaSettings(0);
+                openSettings();
+            } else if ("nova:apps".equals(e.action)) {
+                openFolder();
             } else if (e.rootComponent != null) {
                 final String comp = e.rootComponent;
                 new Thread(() -> {
@@ -468,179 +563,210 @@ public class HomeActivity extends Activity {
         }
     }
 
-    /** Menu ☰ d'une tuile. */
+    /** Dossier « Applications » plein écran, façon tvOS : fond assombri, titre, grille. */
+    private void openFolder() {
+        FrameLayout v = new FrameLayout(this);
+        v.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xF71C1C1E, 0xFA0B0B0C}));
+        v.setClickable(true);
+        TextView title = text("Applications", 30, "sans-serif-medium", Theme.LABEL);
+        title.setGravity(Gravity.CENTER_HORIZONTAL);
+        FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        tlp.topMargin = px(40);
+        v.addView(title, tlp);
+        ScrollView sv = new SmoothScroll.Vertical(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.setClipChildren(false);
+        folderGrid = new LinearLayout(this);
+        folderGrid.setOrientation(LinearLayout.VERTICAL);
+        folderGrid.setClipChildren(false);
+        folderGrid.setClipToPadding(false);
+        // Grille alignée à gauche, centrée dans l'écran (5 x 150 dp + 4 x 20 dp)
+        int side = Math.max(0, (int) ((getResources().getDisplayMetrics().widthPixels / dp - (COLS * 150 + (COLS - 1) * 20)) / 2));
+        folderGrid.setPadding(px(side), px(24), px(side), px(40));
+        sv.addView(folderGrid, new FrameLayout.LayoutParams(-1, -2));
+        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, -1);
+        slp.topMargin = px(96);
+        v.addView(sv, slp);
+        Layer l = new Layer();
+        l.view = v;
+        l.returnFocus = getCurrentFocus();
+        folderLayer = l;
+        Tile first = fillFolder();
+        root.addView(v, new FrameLayout.LayoutParams(-1, -1));
+        layers.add(l);
+        if (first != null) first.requestFocus();
+        updateFocusBlocking();
+    }
+
+    /** (Re)remplit la grille du dossier ; renvoie la tuile à sélectionner. */
+    private Tile fillFolder() {
+        if (folderGrid == null) return null;
+        View cur = getCurrentFocus();
+        String keep = cur instanceof Tile ? ((Tile) cur).entry.pkg : null;
+        folderGrid.removeAllViews();
+        Tile first = null, again = null;
+        LinearLayout row = null;
+        for (int i = 0; i < folderApps.size(); i++) {
+            if (i % COLS == 0) {
+                row = hRow();
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                lp.bottomMargin = px(34);
+                folderGrid.addView(row, lp);
+            }
+            Tile t = tile(folderApps.get(i), 150, 84, row, i % COLS, false);
+            if (first == null) first = t;
+            if (folderApps.get(i).pkg.equals(keep)) again = t;
+        }
+        Tile f = again != null ? again : first;
+        if (cur != null && !cur.isAttachedToWindow() && f != null) f.requestFocus();
+        return f;
+    }
+
+    /** Écran Réglages façon tvOS (Fire TV + Nova). */
+    private void openSettings() {
+        SettingsScreen s = new SettingsScreen(this, sounds);
+        // Ordre de Apps.settings() : Réseau, Affichage, Applications, Télécommandes, Préférences, Mon Fire TV
+        List<AppEntry> fire = Apps.settings();
+        SettingsScreen.Page home = new SettingsScreen.Page("Réglages", () -> {
+                List<SettingsScreen.Row> r = new ArrayList<>();
+                r.add(link("Écran d'accueil", R.drawable.ic_nova,
+                        "Statistiques, fond, sons de navigation et applis masquées.", () -> s.push(novaPage(s))));
+                r.add(fireRow("Vidéo et audio", R.drawable.ic_display, "Résolution, fréquence, HDR, son et volume.", fire.get(1)));
+                r.add(fireRow("Réseau", R.drawable.ic_wifi, "Wi-Fi et connexion Internet.", fire.get(0)));
+                r.add(fireRow("Télécommandes et appareils", R.drawable.ic_remote, "Télécommandes, manettes et appareils Bluetooth.", fire.get(3)));
+                r.add(fireRow("Applications", R.drawable.ic_apps, "Applis installées : stockage, données, désinstallation.", fire.get(2)));
+                r.add(fireRow("Préférences", R.drawable.ic_tune, "Langue, fuseau horaire, contrôle parental, notifications.", fire.get(4)));
+                r.add(fireRow("Système", R.drawable.ic_info, "À propos, stockage et redémarrage du Fire TV.", fire.get(5)));
+                return r;
+        });
+        s.push(home);
+        pushLayer(s, s.firstFocus(), () -> { if (!s.back()) popLayer(); });
+    }
+
+    private SettingsScreen.Page novaPage(SettingsScreen s) {
+        return new SettingsScreen.Page("Écran d'accueil", () -> {
+                List<SettingsScreen.Row> r = new ArrayList<>();
+                boolean st = prefs.showStats(), dyn = prefs.dynamicBackground(), snd = prefs.sounds();
+                r.add(toggle("Statistiques en haut", R.drawable.ic_speed,
+                        "Température, processeur, mémoire, stockage, Wi-Fi et durée d'allumage, en haut à droite.", st, () -> {
+                            prefs.setShowStats(!st);
+                            statsRow.setVisibility(!st ? View.VISIBLE : View.GONE);
+                            if (!st) startStats(); else stopStats();
+                            s.refresh();
+                        }));
+                r.add(toggle("Fond aux couleurs de l'appli", R.drawable.ic_display,
+                        "Le fond de l'accueil reprend en flou les couleurs de l'appli sélectionnée.", dyn, () -> {
+                            prefs.setDynamicBackground(!dyn);
+                            heroPending = null;
+                            applyHero();
+                            s.refresh();
+                        }));
+                r.add(toggle("Sons de navigation", R.drawable.ic_remote,
+                        "Petits sons doux quand on se déplace et qu'on sélectionne.", snd, () -> {
+                            prefs.setSounds(!snd);
+                            sounds.enabled = !snd;
+                            s.refresh();
+                        }));
+                r.add(link("Réafficher les applis masquées", R.drawable.ic_apps,
+                        "Remet dans le dossier Applications les applis masquées avec le bouton Menu.", () -> {
+                            prefs.unhideAll();
+                            build();
+                            toast("Toutes les applis sont de nouveau visibles");
+                        }));
+                SettingsScreen.Row about = new SettingsScreen.Row("Version", R.drawable.ic_nova,
+                        "Nova, écran d'accueil léger pour Fire TV.\ngithub.com/x3Lo/nova-firetv");
+                about.value = "Nova 2.1";
+                r.add(about);
+                return r;
+        });
+    }
+
+    private SettingsScreen.Row link(String label, int glyph, String desc, Runnable action) {
+        SettingsScreen.Row r = new SettingsScreen.Row(label, glyph, desc);
+        r.chevron = true;
+        r.action = action;
+        return r;
+    }
+
+    private SettingsScreen.Row fireRow(String label, int glyph, String desc, AppEntry target) {
+        return link(label, glyph, desc, () -> launch(target));
+    }
+
+    private SettingsScreen.Row toggle(String label, int glyph, String desc, boolean on, Runnable action) {
+        SettingsScreen.Row r = new SettingsScreen.Row(label, glyph, desc);
+        r.value = on ? "Activé" : "Désactivé";
+        r.action = action;
+        return r;
+    }
+
+    /** Menu d'une appli (touche ☰ ou appui long). */
     private void showOptions(AppEntry e) {
-        if (e.isShortcut()) { if ("nova:settings".equals(e.action)) showNovaSettings(0); return; }
+        if (e.isShortcut()) return;
         boolean fav = prefs.isFavorite(e.pkg);
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         labels.add(fav ? "Retirer des favoris" : "Ajouter aux favoris");
-        actions.add(() -> { prefs.toggleFavorite(e.pkg); focusPkg = e.pkg; closeOverlay(); build(); });
+        actions.add(() -> { prefs.toggleFavorite(e.pkg); focusPkg = e.pkg; popLayer(); build(); });
         if (fav) {
             labels.add("Déplacer vers la gauche");
-            actions.add(() -> { prefs.moveFavorite(e.pkg, -1); focusPkg = e.pkg; closeOverlay(); build(); });
+            actions.add(() -> { prefs.moveFavorite(e.pkg, -1); focusPkg = e.pkg; popLayer(); build(); });
             labels.add("Déplacer vers la droite");
-            actions.add(() -> { prefs.moveFavorite(e.pkg, 1); focusPkg = e.pkg; closeOverlay(); build(); });
+            actions.add(() -> { prefs.moveFavorite(e.pkg, 1); focusPkg = e.pkg; popLayer(); build(); });
         }
         labels.add("Masquer cette appli");
-        actions.add(() -> { prefs.hide(e.pkg); focusPkg = null; closeOverlay(); build(); });
+        actions.add(() -> { prefs.hide(e.pkg); focusPkg = null; popLayer(); build(); });
         labels.add("Annuler");
-        actions.add(this::closeOverlay);
-        showSheet(e.label, null, labels, actions, 0);
+        actions.add(this::popLayer);
+        showSheet(e.label, labels, actions);
     }
 
-    /** Panneau « Réglages » : réglages du Fire TV puis réglages de Nova. */
-    private void showNovaSettings(int focusIndex) {
-        boolean st = prefs.showStats(), dyn = prefs.dynamicBackground();
-        List<String> labels = new ArrayList<>();
-        List<Runnable> actions = new ArrayList<>();
-        labels.add("#Fire TV");
-        actions.add(null);
-        for (AppEntry e : Apps.settings()) {
-            labels.add(e.label + "\t›");
-            actions.add(() -> { closeOverlay(); launch(e); });
-        }
-        labels.add("#Écran d'accueil Nova");
-        actions.add(null);
-        labels.add("Statistiques en haut\t" + (st ? "Activé" : "Désactivé"));
-        final int iStats = labels.size() - 1;
-        actions.add(() -> {
-            prefs.setShowStats(!st);
-            statsRow.setVisibility(!st ? View.VISIBLE : View.GONE);
-            if (!st) startStats(); else stopStats();
-            showNovaSettings(iStats);
-        });
-        labels.add("Fond aux couleurs de l'appli\t" + (dyn ? "Activé" : "Désactivé"));
-        final int iDyn = labels.size() - 1;
-        actions.add(() -> {
-            prefs.setDynamicBackground(!dyn);
-            heroPending = null;
-            applyHero();
-            showNovaSettings(iDyn);
-        });
-        labels.add("Réafficher les applis masquées");
-        actions.add(() -> { prefs.unhideAll(); closeOverlay(); build(); toast("Toutes les applis sont de nouveau visibles"); });
-        showPanel("Réglages", labels, actions, focusIndex);
-    }
-
-    /** Panneau latéral façon tvOS, à droite, défilant. Un libellé « #… » est un titre de section. */
-    private void showPanel(String titleText, List<String> labels, List<Runnable> actions, int focusIndex) {
-        if (overlay != null) { root.removeView(overlay); overlay = null; }
-        overlay = new FrameLayout(this);
-        overlay.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0x33000000, 0xB3000000}));
-        overlay.setClickable(true);
-
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable pbg = new GradientDrawable();
-        pbg.setColor(Theme.OVERLAY_CARD);
-        pbg.setCornerRadius(px(24));
-        pbg.setStroke(Math.max(1, px(0.75f)), 0x26FFFFFF);
-        panel.setBackground(pbg);
-        panel.setElevation(px(24));
-        panel.setOutlineProvider(new RoundOutline(px(24)));
-        panel.setClipToOutline(true);
-        TextView title = text(titleText, 24, "sans-serif-medium", Theme.LABEL);
-        title.setPadding(px(30), px(26), px(30), px(8));
-        panel.addView(title);
-
-        ScrollView sv = new ScrollView(this);
-        sv.setVerticalScrollBarEnabled(false);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(px(22), 0, px(22), px(22));
-        View toFocus = null, first = null;
-        for (int i = 0; i < labels.size(); i++) {
-            String l = labels.get(i);
-            if (l.startsWith("#")) {
-                TextView h = text(l.substring(1).toUpperCase(Locale.FRANCE), 12, "sans-serif-medium", Theme.LABEL_SECONDARY);
-                h.setLetterSpacing(0.06f);
-                h.setPadding(px(10), px(18), 0, px(4));
-                list.addView(h);
-                continue;
-            }
-            View b = button(l, actions.get(i));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = px(5);
-            list.addView(b, lp);
-            if (first == null) first = b;
-            if (i == focusIndex) toFocus = b;
-        }
-        sv.addView(list);
-        panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(px(440), -1, Gravity.END);
-        plp.setMargins(0, px(24), px(24), px(24));
-        overlay.addView(panel, plp);
-        root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
-        View f = toFocus != null ? toFocus : first;
-        if (f != null) f.requestFocus();
-    }
-
-    /** Feuille modale centrée façon tvOS : une liste de boutons pleine largeur. */
-    private void showSheet(String titleText, String subtitle, List<String> labels, List<Runnable> actions, int focusIndex) {
-        if (overlay != null) { root.removeView(overlay); overlay = null; }
-        overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(0xB3000000);
-        overlay.setClickable(true);
-
+    /** Feuille modale centrée : une liste de boutons pleine largeur. */
+    private void showSheet(String titleText, List<String> labels, List<Runnable> actions) {
+        FrameLayout v = new FrameLayout(this);
+        v.setBackgroundColor(0xB3000000);
+        v.setClickable(true);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(px(26), px(24), px(26), px(20));
         GradientDrawable cbg = new GradientDrawable();
         cbg.setColor(Theme.OVERLAY_CARD);
         cbg.setCornerRadius(px(20));
+        cbg.setStroke(Math.max(1, px(0.75f)), 0x26FFFFFF);
         card.setBackground(cbg);
         card.setElevation(px(24));
         TextView title = text(titleText, 22, "sans-serif-medium", Theme.LABEL);
-        title.setPadding(px(6), 0, 0, subtitle == null ? px(16) : px(4));
+        title.setPadding(px(6), 0, 0, px(16));
         card.addView(title);
-        if (subtitle != null) {
-            TextView sub = text(subtitle, 13, "sans-serif", Theme.LABEL_SECONDARY);
-            sub.setPadding(px(6), 0, 0, px(16));
-            card.addView(sub);
-        }
-
-        List<View> buttons = new ArrayList<>();
+        View first = null;
         for (int i = 0; i < labels.size(); i++) {
             View b = button(labels.get(i), actions.get(i));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = px(6);
             card.addView(b, lp);
-            buttons.add(b);
+            if (first == null) first = b;
         }
-        overlay.addView(card, new FrameLayout.LayoutParams(px(480), -2, Gravity.CENTER));
-        root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
-        buttons.get(Math.min(focusIndex, buttons.size() - 1)).requestFocus();
+        v.addView(card, new FrameLayout.LayoutParams(px(480), -2, Gravity.CENTER));
+        pushLayer(v, first, null);
     }
 
-    /** Bouton de feuille. « Libellé\tÉtat » affiche l'état à droite, en gris. */
     private View button(String label, Runnable action) {
-        String[] parts = label.split("\t");
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.HORIZONTAL);
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setFocusable(true);
         b.setClickable(true);
+        b.setSoundEffectsEnabled(false);
         b.setPadding(px(18), px(13), px(18), px(13));
         StateListDrawable sl = new StateListDrawable();
         sl.addState(new int[]{android.R.attr.state_focused}, rounded(0xFFFFFFFF));
         sl.addState(new int[]{}, rounded(0x14FFFFFF));
         b.setBackground(sl);
-        ColorStateList main = new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{0xFF000000, 0xF2FFFFFF});
-        ColorStateList sec = new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{0x99000000, Theme.LABEL_SECONDARY});
-        TextView t = text(parts[0], 16, "sans-serif-medium", 0xFFFFFFFF);
-        t.setTextColor(main);
+        TextView t = text(label, 16, "sans-serif-medium", 0xFFFFFFFF);
+        t.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                new int[]{0xFF000000, 0xF2FFFFFF}));
         t.setDuplicateParentStateEnabled(true);
         b.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (parts.length > 1) {
-            TextView v = text(parts[1], 15, "sans-serif", 0xFFFFFFFF);
-            v.setTextColor(sec);
-            v.setDuplicateParentStateEnabled(true);
-            b.addView(v);
-        }
         b.setOnClickListener(v -> action.run());
         return b;
     }
@@ -650,17 +776,6 @@ public class HomeActivity extends Activity {
         g.setColor(color);
         g.setCornerRadius(px(12));
         return g;
-    }
-
-    private void closeOverlay() {
-        if (overlay == null) return;
-        root.removeView(overlay);
-        overlay = null;
-        View f = null;
-        if (focusPkg != null) f = findTile(content, focusPkg);
-        if (f == null) f = findTile(content, "nova:settings");
-        if (f == null) f = firstTile;
-        if (f != null) f.requestFocus();
     }
 
     private Tile findTile(ViewGroup g, String pkg) {

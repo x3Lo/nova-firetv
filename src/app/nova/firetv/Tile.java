@@ -28,7 +28,7 @@ final class Tile extends LinearLayout implements Runnable {
     private final FrameLayout card;
     private final View sheen;
     private final TextView caption;
-    private final boolean captionOnFocus;
+    private final boolean captionOnFocus, captionAlways;
     private final float dp;
     private final int cardH;
     private float p, target;
@@ -44,6 +44,8 @@ final class Tile extends LinearLayout implements Runnable {
         setFocusable(true);
         setClipChildren(false);
         setClipToPadding(false);
+        setSoundEffectsEnabled(false); // sons gérés par Nova
+        captionAlways = e.captionAlways;
 
         card = new FrameLayout(c);
         float radius = 14 * dp;
@@ -61,33 +63,47 @@ final class Tile extends LinearLayout implements Runnable {
             iv.setImageDrawable(e.banner);
             card.addView(iv, new FrameLayout.LayoutParams(-1, -1));
             captionOnFocus = true;
+        } else if (e.minis != null) {
+            // Dossier : aperçu des icônes en grille 3 x 2, façon tvOS
+            LinearLayout grid = new LinearLayout(c);
+            grid.setOrientation(VERTICAL);
+            grid.setGravity(Gravity.CENTER);
+            int s = (int) (hDp * 0.27f * dp), gap = (int) (hDp * 0.07f * dp);
+            for (int r = 0; r < 2; r++) {
+                LinearLayout row = new LinearLayout(c);
+                row.setOrientation(HORIZONTAL);
+                for (int k = 0; k < 3; k++) {
+                    int i = r * 3 + k;
+                    View cell;
+                    if (i < e.minis.size()) {
+                        ImageView iv = new ImageView(c);
+                        iv.setImageDrawable(e.minis.get(i));
+                        iv.setOutlineProvider(new RoundOutline(s * 0.22f));
+                        iv.setClipToOutline(true);
+                        cell = iv;
+                    } else {
+                        cell = new View(c);
+                    }
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
+                    if (k > 0) lp.leftMargin = gap;
+                    row.addView(cell, lp);
+                }
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-2, -2);
+                if (r > 0) rlp.topMargin = gap;
+                grid.addView(row, rlp);
+            }
+            card.addView(grid, new FrameLayout.LayoutParams(-1, -1));
+            captionOnFocus = true;
         } else if (e.glyph != 0) {
-            // Raccourci Réglages : pictogramme + nom, toujours visibles
-            LinearLayout inner = new LinearLayout(c);
-            inner.setOrientation(VERTICAL);
-            inner.setGravity(Gravity.CENTER);
+            // Pictogramme centré (Réglages)
             ImageView g = new ImageView(c);
             Drawable d = c.getDrawable(e.glyph).mutate();
             d.setTint(0xE6FFFFFF);
             g.setImageDrawable(d);
-            int s = (int) (26 * dp);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
-            lp.bottomMargin = (int) (7 * dp);
-            inner.addView(g, lp);
-            TextView t = new TextView(c);
-            t.setText(e.label);
-            t.setTextColor(0xF2FFFFFF);
-            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            t.setIncludeFontPadding(false);
-            t.setGravity(Gravity.CENTER);
-            t.setSingleLine(true);
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            int pad = (int) (6 * dp);
-            t.setPadding(pad, 0, pad, 0);
-            inner.addView(t);
-            card.addView(inner, new FrameLayout.LayoutParams(-1, -1));
-            captionOnFocus = false;
+            g.setScaleType(ImageView.ScaleType.FIT_XY);
+            int s = (int) (hDp * 0.42f * dp);
+            card.addView(g, new FrameLayout.LayoutParams(s, s, Gravity.CENTER));
+            captionOnFocus = true;
         } else {
             // Appli sans bannière : son icône au centre, le nom apparaît dessous au focus
             ImageView ic = new ImageView(c);
@@ -113,7 +129,7 @@ final class Tile extends LinearLayout implements Runnable {
         caption.setSingleLine(true);
         caption.setEllipsize(TextUtils.TruncateAt.END);
         caption.setShadowLayer(6 * dp, 0, 1 * dp, 0x99000000);
-        caption.setAlpha(0f);
+        caption.setAlpha(e.captionAlways ? 0.6f : 0f);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(w, -2);
         clp.topMargin = (int) (12 * dp);
         addView(caption, clp);
@@ -146,6 +162,6 @@ final class Tile extends LinearLayout implements Runnable {
         card.setTranslationZ(22 * dp * p);
         sheen.setAlpha(p);
         caption.setTranslationY(cardH * 0.05f * p);
-        caption.setAlpha(captionOnFocus ? p : 0f);
+        caption.setAlpha(captionAlways ? 0.6f + 0.4f * p : captionOnFocus ? p : 0f);
     }
 }

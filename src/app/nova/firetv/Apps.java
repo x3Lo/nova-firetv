@@ -90,6 +90,7 @@ final class Apps {
         e.pkg = "nova:settings";
         e.action = "nova:settings";
         e.glyph = R.drawable.ic_settings;
+        e.captionAlways = true;
         return e;
     }
 

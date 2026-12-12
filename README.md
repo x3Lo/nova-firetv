@@ -6,7 +6,8 @@ Launcher (écran d'accueil) natif pour les **vieux Fire TV** (testé sur le Fire
 - **Sans dépendance** : Java + framework Android uniquement, sans AndroidX, sans Flutter, sans Gradle.
 - **Design façon tvOS** : palette noire et grise d'Apple, fond qui reprend en flou les couleurs de l'appli sélectionnée, grandes tuiles arrondies avec les bannières officielles, et au focus un agrandissement doux, une ombre, un reflet et le nom de l'appli. L'animation est pilotée image par image : elle reste fluide même avec les animations système à 0.
 - **Statistiques** du Fire TV en petites pastilles « verre », en haut à droite : température du processeur, charge et fréquence du processeur, RAM libre, stockage libre, Wi-Fi, durée d'allumage. Rafraîchies toutes les 3 s, et seulement quand l'accueil est affiché.
-- **Favoris** (rangée du haut), grille de toutes les applis, et tuile **Réglages** en bas, qui ouvre un panneau latéral façon tvOS. Il contient les réglages du Fire TV (Réseau, Affichage et sons, Applications, Télécommandes, Préférences, Mon Fire TV) et ceux de Nova (statistiques, fond coloré, applis masquées).
+- **Favoris** (rangée du haut), un **dossier Applications** façon tvOS pour toutes les autres applis, et tuile **Réglages** en bas, qui ouvre un écran Réglages façon Apple TV : grande icône et description à gauche, liste à droite, sous-menus, Retour pour remonter. Il contient les réglages du Fire TV (Vidéo et audio, Réseau, Télécommandes, Applications, Préférences, Système) et ceux de Nova (statistiques, fond coloré, sons, applis masquées).
+- **Navigation** : défilement doux et petit clic discret à chaque déplacement, à la place du son système de Fire OS. Les sons, générés par `tools/sounds.py`, se coupent dans les Réglages.
 - **Bouton ☰ Menu** (ou appui long sur OK) : ajouter ou retirer des favoris, les déplacer, masquer une appli, tout réafficher.
 
 ## Compiler
