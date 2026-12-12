@@ -4,8 +4,9 @@ Launcher (écran d'accueil) natif pour les **vieux Fire TV** (testé sur le Fire
 
 - **Ultra léger** : APK de ~25 Ko, environ 27 Mo en mémoire (l'accueil Amazon en prend plus de 110).
 - **Sans dépendance** : Java + framework Android uniquement, sans AndroidX, sans Flutter, sans Gradle.
-- **Design** : fond sombre en dégradé, horloge et date, grandes tuiles arrondies avec les bannières officielles des applis, et au focus un agrandissement doux, une ombre, un reflet et le nom de l'appli. L'animation est pilotée image par image : elle reste fluide même avec les animations système à 0.
-- **Favoris** (rangée du haut), grille de toutes les applis, et rangée **Réglages** (Réseau, Affichage et sons, Applications, Télécommandes, Préférences, Mon Fire TV).
+- **Design façon tvOS** : palette noire et grise d'Apple, fond qui reprend en flou les couleurs de l'appli sélectionnée, grandes tuiles arrondies avec les bannières officielles, et au focus un agrandissement doux, une ombre, un reflet et le nom de l'appli. L'animation est pilotée image par image : elle reste fluide même avec les animations système à 0.
+- **Statistiques** du Fire TV en petites pastilles « verre », en haut à droite : température du processeur, charge et fréquence du processeur, RAM libre, stockage libre, Wi-Fi, durée d'allumage. Rafraîchies toutes les 3 s, et seulement quand l'accueil est affiché.
+- **Favoris** (rangée du haut), grille de toutes les applis, et rangée **Réglages** (Réseau, Affichage et sons, Applications, Télécommandes, Préférences, Mon Fire TV, **Nova**). La tuile Nova permet d'activer ou non les statistiques et le fond coloré, et de réafficher les applis masquées.
 - **Bouton ☰ Menu** (ou appui long sur OK) : ajouter ou retirer des favoris, les déplacer, masquer une appli, tout réafficher.
 
 ## Compiler

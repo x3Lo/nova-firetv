@@ -7,7 +7,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 
@@ -41,7 +40,6 @@ final class Apps {
                 Drawable b = ai.loadBanner(pm);
                 if (b == null) b = ai.applicationInfo.loadBanner(pm);
                 Drawable icon = ri.loadIcon(pm);
-                e.tint = tintFrom(icon);
                 // Images réduites à la taille réelle des tuiles : quelques centaines de Ko au lieu de dizaines de Mo
                 e.banner = b == null ? null : shrink(c, b, 400, 225);
                 e.icon = icon == null ? null : shrink(c, icon, 96, 96);
@@ -59,12 +57,12 @@ final class Apps {
     static List<AppEntry> settings() {
         String p = "com.amazon.tv.settings.v2";
         Object[][] items = {
-                {"Réseau", p + "/.tv.network.NetworkActivity", false, 0xFF2B4C7E},
-                {"Affichage et sons", p + "/.tv.display_sounds.DisplayAndSoundsActivity", true, 0xFF4B3A78},
-                {"Applications", p + "/.tv.applications.ApplicationsActivity", false, 0xFF27605B},
-                {"Télécommandes", p + "/.tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity", false, 0xFF6A4A2A},
-                {"Préférences", p + "/.tv.preferences.PreferencesActivity", true, 0xFF5E2F48},
-                {"Mon Fire TV", p + "/.tv.device.DeviceActivity", false, 0xFF39414F},
+                {"Réseau", p + "/.tv.network.NetworkActivity", false, R.drawable.ic_wifi},
+                {"Affichage et sons", p + "/.tv.display_sounds.DisplayAndSoundsActivity", true, R.drawable.ic_display},
+                {"Applications", p + "/.tv.applications.ApplicationsActivity", false, R.drawable.ic_apps},
+                {"Télécommandes", p + "/.tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity", false, R.drawable.ic_remote},
+                {"Préférences", p + "/.tv.preferences.PreferencesActivity", true, R.drawable.ic_tune},
+                {"Mon Fire TV", p + "/.tv.device.DeviceActivity", false, R.drawable.ic_info},
         };
         List<AppEntry> out = new ArrayList<>();
         for (Object[] it : items) {
@@ -79,9 +77,15 @@ final class Apps {
                 String cls = parts[1].startsWith(".") ? parts[0] + parts[1] : parts[1];
                 e.intent = new Intent().setClassName(parts[0], cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             }
-            e.tint = (Integer) it[3];
+            e.glyph = (Integer) it[3];
             out.add(e);
         }
+        AppEntry nova = new AppEntry();
+        nova.label = "Nova";
+        nova.pkg = "nova:settings";
+        nova.action = "nova:settings";
+        nova.glyph = R.drawable.ic_nova;
+        out.add(nova);
         return out;
     }
 
@@ -107,29 +111,4 @@ final class Apps {
         }
     }
 
-    /** Couleur dominante (moyenne) de l'icône, assombrie : fond des tuiles sans bannière. */
-    private static int tintFrom(Drawable d) {
-        if (d == null) return 0xFF2A3040;
-        try {
-            Bitmap bm = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
-            Canvas cv = new Canvas(bm);
-            d.setBounds(0, 0, 8, 8);
-            d.draw(cv);
-            long r = 0, g = 0, b = 0, n = 0;
-            for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
-                int px = bm.getPixel(x, y);
-                if (Color.alpha(px) < 128) continue;
-                r += Color.red(px); g += Color.green(px); b += Color.blue(px); n++;
-            }
-            bm.recycle();
-            if (n == 0) return 0xFF2A3040;
-            float[] hsv = new float[3];
-            Color.RGBToHSV((int) (r / n), (int) (g / n), (int) (b / n), hsv);
-            hsv[1] = Math.min(hsv[1], 0.55f);
-            hsv[2] = 0.32f; // sombre et doux, style Apple
-            return Color.HSVToColor(hsv);
-        } catch (Throwable t) {
-            return 0xFF2A3040;
-        }
-    }
 }

@@ -3,13 +3,16 @@ package app.nova.firetv;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
 
-/** Une appli lançable (ou un raccourci Réglages). */
+/** Une appli lançable, un raccourci Réglages Fire TV ou une action interne de Nova. */
 final class AppEntry {
-    String pkg;          // nom du paquet (ou identifiant "settings:..." pour un réglage)
+    String pkg;           // nom du paquet, ou identifiant "settings:..." / "nova:..."
     String label;
-    Intent intent;       // null pour un réglage lancé via root
-    String rootComponent; // composant à lancer via "su -c am start -n" (réglages protégés)
-    Drawable banner;     // bannière 16:9 officielle de l'appli (peut être null)
-    Drawable icon;
-    int tint;            // couleur de fond quand il n'y a pas de bannière
+    Intent intent;        // lancement normal (null pour un réglage root ou une action interne)
+    String rootComponent; // composant lancé via "su -c am start -n" (réglages protégés par Amazon)
+    String action;        // action interne de Nova (ex. "nova:settings")
+    Drawable banner;      // bannière 16:9 officielle de l'appli, réduite (peut être null)
+    Drawable icon;        // icône de l'appli, réduite (peut être null)
+    int glyph;            // icône vectorielle (réglages), 0 si aucune
+
+    boolean isShortcut() { return pkg.startsWith("settings:") || pkg.startsWith("nova:"); }
 }

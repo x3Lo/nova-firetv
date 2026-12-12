@@ -77,6 +77,14 @@ final class Prefs {
         sp.edit().putString("hidden", "app.nova.firetv,com.amazon.tv.launcher,com.amazon.firehomestarter").apply();
     }
 
+    boolean showStats() { return sp.getBoolean("stats", true); }
+
+    void setShowStats(boolean v) { sp.edit().putBoolean("stats", v).apply(); }
+
+    boolean dynamicBackground() { return sp.getBoolean("dynbg", true); }
+
+    void setDynamicBackground(boolean v) { sp.edit().putBoolean("dynbg", v).apply(); }
+
     private static List<String> split(String s) {
         List<String> out = new ArrayList<>();
         for (String p : s.split(",")) if (!p.trim().isEmpty()) out.add(p.trim());

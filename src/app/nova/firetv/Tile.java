@@ -3,6 +3,7 @@ package app.nova.firetv;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -15,10 +16,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Tuile façon Apple TV : coins arrondis, ombre, et au focus un agrandissement doux,
- * un reflet et le nom qui apparaît dessous.
- * L'animation est pilotée image par image (postOnAnimation) : elle reste fluide
- * même quand les animations système sont réglées à 0.
+ * Tuile façon tvOS : carte arrondie gris Apple, ombre douce. Au focus : agrandissement,
+ * ombre profonde, reflet diagonal et nom de l'appli dessous.
+ * L'animation est pilotée image par image (postOnAnimation) : elle reste fluide même
+ * quand les animations système sont réglées à 0.
  */
 final class Tile extends LinearLayout implements Runnable {
     final AppEntry entry;
@@ -45,14 +46,14 @@ final class Tile extends LinearLayout implements Runnable {
         setClipToPadding(false);
 
         card = new FrameLayout(c);
-        float radius = 12 * dp;
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{lighten(e.tint, 0.18f), e.tint});
+        float radius = 14 * dp;
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Theme.TILE_TOP, Theme.TILE_BOTTOM});
         bg.setCornerRadius(radius);
         card.setBackground(bg);
         card.setOutlineProvider(new RoundOutline(radius));
         card.setClipToOutline(true);
-        card.setElevation(3 * dp);
+        card.setElevation(2 * dp);
 
         if (e.banner != null) {
             ImageView iv = new ImageView(c);
@@ -60,37 +61,45 @@ final class Tile extends LinearLayout implements Runnable {
             iv.setImageDrawable(e.banner);
             card.addView(iv, new FrameLayout.LayoutParams(-1, -1));
             captionOnFocus = true;
-        } else {
+        } else if (e.glyph != 0) {
+            // Raccourci Réglages : pictogramme + nom, toujours visibles
             LinearLayout inner = new LinearLayout(c);
             inner.setOrientation(VERTICAL);
             inner.setGravity(Gravity.CENTER);
-            int pad = (int) ((hDp >= 100 ? 10 : 6) * dp);
-            inner.setPadding(pad, pad, pad, pad);
-            if (e.icon != null && e.intent != null && e.rootComponent == null && !e.pkg.startsWith("settings:")) {
-                ImageView ic = new ImageView(c);
-                ic.setImageDrawable(e.icon);
-                int s = (int) (Math.min(hDp * 0.34f, 48) * dp);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
-                lp.bottomMargin = (int) (4 * dp);
-                inner.addView(ic, lp);
-            }
+            ImageView g = new ImageView(c);
+            Drawable d = c.getDrawable(e.glyph).mutate();
+            d.setTint(0xE6FFFFFF);
+            g.setImageDrawable(d);
+            int s = (int) (26 * dp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
+            lp.bottomMargin = (int) (7 * dp);
+            inner.addView(g, lp);
             TextView t = new TextView(c);
             t.setText(e.label);
             t.setTextColor(0xF2FFFFFF);
             t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, hDp >= 100 ? 17 : 14);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             t.setIncludeFontPadding(false);
             t.setGravity(Gravity.CENTER);
-            t.setMaxLines(2);
+            t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
+            int pad = (int) (6 * dp);
+            t.setPadding(pad, 0, pad, 0);
             inner.addView(t);
             card.addView(inner, new FrameLayout.LayoutParams(-1, -1));
             captionOnFocus = false;
+        } else {
+            // Appli sans bannière : son icône au centre, le nom apparaît dessous au focus
+            ImageView ic = new ImageView(c);
+            ic.setImageDrawable(e.icon);
+            int s = (int) (hDp * 0.5f * dp);
+            card.addView(ic, new FrameLayout.LayoutParams(s, s, Gravity.CENTER));
+            captionOnFocus = true;
         }
 
         sheen = new View(c);
-        sheen.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x40FFFFFF, 0x0AFFFFFF, 0x00FFFFFF}));
+        sheen.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0x33FFFFFF, 0x08FFFFFF, 0x00FFFFFF}));
         sheen.setAlpha(0f);
         card.addView(sheen, new FrameLayout.LayoutParams(-1, -1));
         addView(card, new LinearLayout.LayoutParams(w, cardH));
@@ -99,13 +108,14 @@ final class Tile extends LinearLayout implements Runnable {
         caption.setText(e.label);
         caption.setTextColor(Color.WHITE);
         caption.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        caption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        caption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         caption.setGravity(Gravity.CENTER_HORIZONTAL);
         caption.setSingleLine(true);
         caption.setEllipsize(TextUtils.TruncateAt.END);
+        caption.setShadowLayer(6 * dp, 0, 1 * dp, 0x99000000);
         caption.setAlpha(0f);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(w, -2);
-        clp.topMargin = (int) (10 * dp);
+        clp.topMargin = (int) (12 * dp);
         addView(caption, clp);
 
         setOnFocusChangeListener((v, has) -> {
@@ -122,7 +132,7 @@ final class Tile extends LinearLayout implements Runnable {
         long now = SystemClock.uptimeMillis();
         float dt = Math.max(1, now - last);
         last = now;
-        float k = 1f - (float) Math.exp(-dt / 55f); // ~170 ms pour atteindre la cible
+        float k = 1f - (float) Math.exp(-dt / 60f); // ~180 ms pour atteindre la cible
         p += (target - p) * k;
         if (Math.abs(target - p) < 0.003f) p = target;
         apply();
@@ -130,17 +140,12 @@ final class Tile extends LinearLayout implements Runnable {
     }
 
     private void apply() {
-        float s = 1f + 0.09f * p;
+        float s = 1f + 0.10f * p;
         card.setScaleX(s);
         card.setScaleY(s);
-        card.setTranslationZ(16 * dp * p);
+        card.setTranslationZ(22 * dp * p);
         sheen.setAlpha(p);
-        caption.setTranslationY(cardH * 0.045f * p);
+        caption.setTranslationY(cardH * 0.05f * p);
         caption.setAlpha(captionOnFocus ? p : 0f);
-    }
-
-    private static int lighten(int color, float f) {
-        int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
-        return Color.argb(255, (int) (r + (255 - r) * f), (int) (g + (255 - g) * f), (int) (b + (255 - b) * f));
     }
 }
