@@ -244,9 +244,10 @@ public class HomeActivity extends Activity {
             toFocus = grid(rest, toFocus);
         }
 
-        // Réglages du Fire TV + réglages de Nova
-        content.addView(sectionTitle("Réglages"));
-        toFocus = grid(Apps.settings(), toFocus);
+        // Une seule tuile « Réglages », en bas : Fire TV + Nova dans un panneau
+        List<AppEntry> settingsRow = new ArrayList<>();
+        settingsRow.add(Apps.settingsTile());
+        toFocus = grid(settingsRow, toFocus);
 
         Tile f = toFocus != null ? toFocus : firstTile;
         if (f != null && overlay == null) f.post(f::requestFocus);
@@ -488,30 +489,92 @@ public class HomeActivity extends Activity {
         showSheet(e.label, null, labels, actions, 0);
     }
 
-    /** Réglages de Nova (tuile « Nova » dans Réglages). */
+    /** Panneau « Réglages » : réglages du Fire TV puis réglages de Nova. */
     private void showNovaSettings(int focusIndex) {
         boolean st = prefs.showStats(), dyn = prefs.dynamicBackground();
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
+        labels.add("#Fire TV");
+        actions.add(null);
+        for (AppEntry e : Apps.settings()) {
+            labels.add(e.label + "\t›");
+            actions.add(() -> { closeOverlay(); launch(e); });
+        }
+        labels.add("#Écran d'accueil Nova");
+        actions.add(null);
         labels.add("Statistiques en haut\t" + (st ? "Activé" : "Désactivé"));
+        final int iStats = labels.size() - 1;
         actions.add(() -> {
             prefs.setShowStats(!st);
             statsRow.setVisibility(!st ? View.VISIBLE : View.GONE);
             if (!st) startStats(); else stopStats();
-            showNovaSettings(0);
+            showNovaSettings(iStats);
         });
         labels.add("Fond aux couleurs de l'appli\t" + (dyn ? "Activé" : "Désactivé"));
+        final int iDyn = labels.size() - 1;
         actions.add(() -> {
             prefs.setDynamicBackground(!dyn);
             heroPending = null;
             applyHero();
-            showNovaSettings(1);
+            showNovaSettings(iDyn);
         });
         labels.add("Réafficher les applis masquées");
         actions.add(() -> { prefs.unhideAll(); closeOverlay(); build(); toast("Toutes les applis sont de nouveau visibles"); });
-        labels.add("Fermer");
-        actions.add(this::closeOverlay);
-        showSheet("Nova", "Écran d'accueil · v2", labels, actions, focusIndex);
+        showPanel("Réglages", labels, actions, focusIndex);
+    }
+
+    /** Panneau latéral façon tvOS, à droite, défilant. Un libellé « #… » est un titre de section. */
+    private void showPanel(String titleText, List<String> labels, List<Runnable> actions, int focusIndex) {
+        if (overlay != null) { root.removeView(overlay); overlay = null; }
+        overlay = new FrameLayout(this);
+        overlay.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x33000000, 0xB3000000}));
+        overlay.setClickable(true);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable pbg = new GradientDrawable();
+        pbg.setColor(Theme.OVERLAY_CARD);
+        pbg.setCornerRadius(px(24));
+        pbg.setStroke(Math.max(1, px(0.75f)), 0x26FFFFFF);
+        panel.setBackground(pbg);
+        panel.setElevation(px(24));
+        panel.setOutlineProvider(new RoundOutline(px(24)));
+        panel.setClipToOutline(true);
+        TextView title = text(titleText, 24, "sans-serif-medium", Theme.LABEL);
+        title.setPadding(px(30), px(26), px(30), px(8));
+        panel.addView(title);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(px(22), 0, px(22), px(22));
+        View toFocus = null, first = null;
+        for (int i = 0; i < labels.size(); i++) {
+            String l = labels.get(i);
+            if (l.startsWith("#")) {
+                TextView h = text(l.substring(1).toUpperCase(Locale.FRANCE), 12, "sans-serif-medium", Theme.LABEL_SECONDARY);
+                h.setLetterSpacing(0.06f);
+                h.setPadding(px(10), px(18), 0, px(4));
+                list.addView(h);
+                continue;
+            }
+            View b = button(l, actions.get(i));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = px(5);
+            list.addView(b, lp);
+            if (first == null) first = b;
+            if (i == focusIndex) toFocus = b;
+        }
+        sv.addView(list);
+        panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(px(440), -1, Gravity.END);
+        plp.setMargins(0, px(24), px(24), px(24));
+        overlay.addView(panel, plp);
+        root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+        View f = toFocus != null ? toFocus : first;
+        if (f != null) f.requestFocus();
     }
 
     /** Feuille modale centrée façon tvOS : une liste de boutons pleine largeur. */

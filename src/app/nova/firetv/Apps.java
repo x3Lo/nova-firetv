@@ -80,13 +80,17 @@ final class Apps {
             e.glyph = (Integer) it[3];
             out.add(e);
         }
-        AppEntry nova = new AppEntry();
-        nova.label = "Nova";
-        nova.pkg = "nova:settings";
-        nova.action = "nova:settings";
-        nova.glyph = R.drawable.ic_nova;
-        out.add(nova);
         return out;
+    }
+
+    /** Tuile unique « Réglages » en bas de l'accueil : ouvre le panneau des réglages. */
+    static AppEntry settingsTile() {
+        AppEntry e = new AppEntry();
+        e.label = "Réglages";
+        e.pkg = "nova:settings";
+        e.action = "nova:settings";
+        e.glyph = R.drawable.ic_settings;
+        return e;
     }
 
     /** Redessine l'image dans un bitmap de w x h pixels (en gardant les proportions de la cible). */
