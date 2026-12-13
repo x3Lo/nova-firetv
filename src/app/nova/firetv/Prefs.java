@@ -109,6 +109,11 @@ final class Prefs {
 
     void setDynamicBackground(boolean v) { sp.edit().putBoolean("dynbg", v).apply(); }
 
+    /** Prénom affiché dans le bonjour de l'accueil (vide : « Bonjour » seul). */
+    String name() { return sp.getString("name", "Edern"); }
+
+    void setName(String v) { sp.edit().putString("name", v == null ? "" : v.trim()).apply(); }
+
     boolean sounds() { return sp.getBoolean("sounds", true); }
 
     void setSounds(boolean v) { sp.edit().putBoolean("sounds", v).apply(); }

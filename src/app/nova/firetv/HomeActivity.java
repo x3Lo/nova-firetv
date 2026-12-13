@@ -519,7 +519,9 @@ public class HomeActivity extends Activity {
     private void updateClock() {
         Date now = new Date();
         int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        greeting.setText(hr < 5 ? "Bonne nuit" : hr < 18 ? "Bonjour" : "Bonsoir");
+        String hello = hr < 5 ? "Bonne nuit" : hr < 18 ? "Bonjour" : "Bonsoir";
+        String name = prefs.name();
+        greeting.setText(name.isEmpty() ? hello : hello + " " + name);
         String d = new SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now);
         date.setText(d.substring(0, 1).toUpperCase(Locale.FRANCE) + d.substring(1));
         clock.setText(new SimpleDateFormat("HH:mm", Locale.FRANCE).format(now));
@@ -761,6 +763,11 @@ public class HomeActivity extends Activity {
         return new SettingsScreen.Page("Écran d'accueil", () -> {
                 List<SettingsScreen.Row> r = new ArrayList<>();
                 boolean st = prefs.showStats(), dyn = prefs.dynamicBackground(), snd = prefs.sounds();
+                SettingsScreen.Row who = new SettingsScreen.Row("Prénom", R.drawable.ic_nova,
+                        "Le prénom affiché dans le bonjour de l'accueil. Laisse vide pour un simple « Bonjour ».");
+                who.value = prefs.name().isEmpty() ? "Aucun" : prefs.name();
+                who.action = () -> editName(s);
+                r.add(who);
                 r.add(toggle("Statistiques en haut", R.drawable.ic_speed,
                         "Température, processeur, mémoire, stockage, Wi-Fi et durée d'allumage, en haut à droite.", st, () -> {
                             prefs.setShowStats(!st);
@@ -885,6 +892,66 @@ public class HomeActivity extends Activity {
         labels.add("Annuler");
         actions.add(this::popLayer);
         showSheet(e.label, labels, actions);
+    }
+
+    /** Feuille pour changer le prénom : champ texte (clavier du Fire TV) + Enregistrer / Annuler. */
+    private void editName(SettingsScreen s) {
+        FrameLayout v = new FrameLayout(this);
+        v.setBackgroundColor(0xB3000000);
+        v.setClickable(true);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(px(26), px(24), px(26), px(20));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setColor(Theme.OVERLAY_CARD);
+        cbg.setCornerRadius(px(20));
+        cbg.setStroke(Math.max(1, px(0.75f)), 0x26FFFFFF);
+        card.setBackground(cbg);
+        card.setElevation(px(24));
+        TextView title = text("Prénom", 22, "sans-serif-medium", Theme.LABEL);
+        title.setPadding(px(6), 0, 0, px(16));
+        card.addView(title);
+
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setText(prefs.name());
+        field.setSelection(field.getText().length());
+        field.setSingleLine(true);
+        field.setHint("Ton prénom");
+        field.setTextColor(Theme.LABEL);
+        field.setHintTextColor(Theme.LABEL_SECONDARY);
+        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+        field.setPadding(px(18), px(12), px(18), px(12));
+        field.setSoundEffectsEnabled(false);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(20)});
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        StateListDrawable fbg = new StateListDrawable();
+        GradientDrawable on = rounded(0x33FFFFFF);
+        on.setStroke(px(2), 0xFFFFFFFF);
+        fbg.addState(new int[]{android.R.attr.state_focused}, on);
+        fbg.addState(new int[]{}, rounded(0x14FFFFFF));
+        field.setBackground(fbg);
+        card.addView(field, new LinearLayout.LayoutParams(-1, -2));
+
+        Runnable save = () -> {
+            prefs.setName(field.getText().toString());
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                    .hideSoftInputFromWindow(field.getWindowToken(), 0);
+            popLayer();
+            updateClock();
+            s.refresh();
+        };
+        field.setOnEditorActionListener((tv, id, ev) -> { save.run(); return true; });
+        View ok = button("Enregistrer", save);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = px(14);
+        card.addView(ok, lp);
+        View cancel = button("Annuler", this::popLayer);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, -2);
+        lp2.topMargin = px(6);
+        card.addView(cancel, lp2);
+        v.addView(card, new FrameLayout.LayoutParams(px(480), -2, Gravity.CENTER));
+        pushLayer(v, field, null);
     }
 
     /** Feuille modale centrée : une liste de boutons pleine largeur. */

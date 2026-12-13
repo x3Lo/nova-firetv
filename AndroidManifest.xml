@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.nova.firetv" android:versionCode="5" android:versionName="2.3">
+    package="app.nova.firetv" android:versionCode="6" android:versionName="2.4">
     <uses-sdk android:minSdkVersion="22" android:targetSdkVersion="22" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
