@@ -71,6 +71,8 @@ public class HomeActivity extends Activity {
         Runnable onBack;
     }
     private List<AppEntry> apps = new ArrayList<>();
+    private final Set<String> visibleFavs = new java.util.HashSet<>();
+    private volatile boolean loading;
     private String appsSignature = "";
     private String focusPkg;
     private Tile firstTile;
@@ -91,20 +93,14 @@ public class HomeActivity extends Activity {
         sounds = new Sounds(this, prefs.sounds());
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(Theme.BG_BOTTOM);
 
         // Fond « Top Shelf » : couleurs floutées de l'appli sélectionnée, en fondu
-        heroNeutral = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Theme.BG_TOP, Theme.BG_BOTTOM});
+        heroNeutral = backdrop(null);
         heroCurrent = heroNeutral;
         hero = new ImageView(this);
         hero.setScaleType(ImageView.ScaleType.FIT_XY);
         hero.setImageDrawable(heroCurrent);
         root.addView(hero, new FrameLayout.LayoutParams(-1, -1));
-        View shade = new View(this);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x99000000, 0x40000000, 0xB3000000, 0xF2000000}));
-        root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
 
         scroll = new SmoothScroll.Vertical(this);
         scroll.setVerticalScrollBarEnabled(false);
@@ -118,6 +114,7 @@ public class HomeActivity extends Activity {
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        getWindow().setBackgroundDrawable(null); // le fond de Nova couvre tout : pas de peinture en double
 
         content.addView(header());
     }
@@ -173,7 +170,14 @@ public class HomeActivity extends Activity {
                 : code == KeyEvent.KEYCODE_DPAD_LEFT ? View.FOCUS_LEFT
                 : code == KeyEvent.KEYCODE_DPAD_RIGHT ? View.FOCUS_RIGHT : 0;
         View cur = getCurrentFocus();
-        if (dir != 0 && cur != null) {
+        if (dir != 0 && cur == null) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                View f = fallbackFocus();
+                if (f != null) f.requestFocus();
+            }
+            return true;
+        }
+        if (dir != 0) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
                 View next = cur.focusSearch(dir);
                 if (next != null && next != cur && next.requestFocus(dir)) sounds.focus();
@@ -197,18 +201,28 @@ public class HomeActivity extends Activity {
 
     // ---------------------------------------------------------------- données
 
+    /**
+     * Au retour sur l'accueil : on compare d'abord une empreinte légère (paquets + dates de mise
+     * à jour). Les bannières et icônes ne sont redessinées que si une appli a changé.
+     */
     private void loadApps() {
+        if (loading) return;
+        loading = true;
+        final String known = appsSignature;
         new Thread(() -> {
-            List<AppEntry> list = Apps.load(this);
-            StringBuilder sig = new StringBuilder();
-            for (AppEntry a : list) sig.append(a.pkg).append(';');
-            runOnUiThread(() -> {
-                if (sig.toString().equals(appsSignature)) return;
-                appsSignature = sig.toString();
-                apps = list;
-                heroCache.clear();
-                build();
-            });
+            try {
+                String sig = Apps.signature(this);
+                if (sig.equals(known)) return;
+                List<AppEntry> list = Apps.load(this);
+                runOnUiThread(() -> {
+                    appsSignature = sig;
+                    apps = list;
+                    heroCache.clear();
+                    build();
+                });
+            } finally {
+                loading = false;
+            }
         }, "nova-load").start();
     }
 
@@ -265,6 +279,8 @@ public class HomeActivity extends Activity {
             AppEntry a = byPkg.get(p);
             if (a != null && !hidden.contains(p)) favs.add(a);
         }
+        visibleFavs.clear();
+        for (AppEntry a : favs) visibleFavs.add(a.pkg);
         if (!favs.isEmpty()) {
             content.addView(sectionTitle("Favoris"));
             LinearLayout row = hRow();
@@ -395,8 +411,6 @@ public class HomeActivity extends Activity {
         glass.setCornerRadius(px(14));
         glass.setStroke(Math.max(1, px(0.75f)), 0x40FFFFFF);
         p.setBackground(glass);
-        p.setElevation(px(2));
-        p.setOutlineProvider(new RoundOutline(px(14)));
         ImageView ic = new ImageView(this);
         Drawable d = getDrawable(icon).mutate();
         d.setTint(0xCCFFFFFF);
@@ -443,6 +457,7 @@ public class HomeActivity extends Activity {
 
     /** Change le fond après un court délai (évite de recalculer en parcourant vite les tuiles). */
     private void requestHero(AppEntry e) {
+        if (!layers.isEmpty()) return; // accueil caché : rien à calculer
         heroPending = e;
         h.removeCallbacks(heroApply);
         h.postDelayed(heroApply, 260);
@@ -455,7 +470,7 @@ public class HomeActivity extends Activity {
             if (cached != null) { showHero(cached); return; }
             final Bitmap src = ((BitmapDrawable) e.banner).getBitmap();
             new Thread(() -> {
-                Drawable d = blurred(src); // calcul hors du fil d'affichage : pas d'à-coup
+                Drawable d = backdrop(src); // calcul hors du fil d'affichage : pas d'à-coup
                 runOnUiThread(() -> {
                     heroCache.put(e.pkg, d);
                     if (heroPending == e) showHero(d);
@@ -476,25 +491,40 @@ public class HomeActivity extends Activity {
     }
 
     /**
-     * « Flou » très bon marché : l'image est réduite à 4x3 pixels puis agrandie avec filtrage,
-     * ce qui ne garde que ses couleurs. Assombrie et un peu plus saturée pour un rendu tvOS.
+     * Fond de l'accueil en une seule petite image (160 x 90, agrandie avec filtrage) :
+     * couleurs floutées de l'appli (ou dégradé gris neutre) ET voile sombre déjà fusionnés.
+     * Une seule couche plein écran à peindre au lieu de deux : c'est ce qui coûte le plus
+     * cher au processeur graphique du Fire TV.
      */
-    private Drawable blurred(Bitmap src) {
-        Bitmap tiny = Bitmap.createScaledBitmap(src, 4, 3, true);
-        Bitmap mid = Bitmap.createScaledBitmap(tiny, 16, 9, true);
-        Bitmap soft = Bitmap.createScaledBitmap(mid, 160, 90, true);
-        tiny.recycle();
-        mid.recycle();
+    private Drawable backdrop(Bitmap src) {
         Bitmap out = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888);
-        ColorMatrix cm = new ColorMatrix();
-        cm.setSaturation(1.4f);
-        ColorMatrix dim = new ColorMatrix();
-        dim.setScale(0.42f, 0.42f, 0.42f, 1f);
-        cm.postConcat(dim);
-        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
-        paint.setColorFilter(new ColorMatrixColorFilter(cm));
-        new Canvas(out).drawBitmap(soft, 0, 0, paint);
-        soft.recycle();
+        Canvas cv = new Canvas(out);
+        if (src != null) {
+            // « flou » : réduite à 4 x 3 pixels puis agrandie, il ne reste que les couleurs
+            Bitmap tiny = Bitmap.createScaledBitmap(src, 4, 3, true);
+            Bitmap mid = Bitmap.createScaledBitmap(tiny, 16, 9, true);
+            Bitmap soft = Bitmap.createScaledBitmap(mid, 160, 90, true);
+            tiny.recycle();
+            mid.recycle();
+            ColorMatrix cm = new ColorMatrix();
+            cm.setSaturation(1.4f);
+            ColorMatrix dim = new ColorMatrix();
+            dim.setScale(0.42f, 0.42f, 0.42f, 1f);
+            cm.postConcat(dim);
+            Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+            paint.setColorFilter(new ColorMatrixColorFilter(cm));
+            cv.drawBitmap(soft, 0, 0, paint);
+            soft.recycle();
+        } else {
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{Theme.BG_TOP, Theme.BG_BOTTOM});
+            g.setBounds(0, 0, 160, 90);
+            g.draw(cv);
+        }
+        GradientDrawable shade = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x99000000, 0x40000000, 0xB3000000, 0xF2000000});
+        shade.setBounds(0, 0, 160, 90);
+        shade.draw(cv);
         BitmapDrawable bd = new BitmapDrawable(getResources(), out);
         bd.setFilterBitmap(true);
         return bd;
@@ -635,18 +665,18 @@ public class HomeActivity extends Activity {
     /** Écran Réglages façon tvOS (Fire TV + Nova). */
     private void openSettings() {
         SettingsScreen s = new SettingsScreen(this, sounds);
-        // Ordre de Apps.settings() : Réseau, Affichage, Applications, Télécommandes, Préférences, Mon Fire TV
-        List<AppEntry> fire = Apps.settings();
         SettingsScreen.Page home = new SettingsScreen.Page("Réglages", () -> {
                 List<SettingsScreen.Row> r = new ArrayList<>();
                 r.add(link("Écran d'accueil", R.drawable.ic_nova,
                         "Statistiques, fond, sons de navigation et applis masquées.", () -> s.push(novaPage(s))));
-                r.add(fireRow("Vidéo et audio", R.drawable.ic_display, "Résolution, fréquence, HDR, son et volume.", fire.get(1)));
-                r.add(fireRow("Réseau", R.drawable.ic_wifi, "Wi-Fi et connexion Internet.", fire.get(0)));
-                r.add(fireRow("Télécommandes et appareils", R.drawable.ic_remote, "Télécommandes, manettes et appareils Bluetooth.", fire.get(3)));
-                r.add(fireRow("Applications", R.drawable.ic_apps, "Applis installées : stockage, données, désinstallation.", fire.get(2)));
-                r.add(fireRow("Préférences", R.drawable.ic_tune, "Langue, fuseau horaire, contrôle parental, notifications.", fire.get(4)));
-                r.add(fireRow("Système", R.drawable.ic_info, "À propos, stockage et redémarrage du Fire TV.", fire.get(5)));
+                r.add(link("Économiseur d'écran", R.drawable.ic_time,
+                        "Ce qui s'affiche quand le Fire TV reste inactif.", () -> s.push(dreamPage(s))));
+                r.add(fireRow("Vidéo et audio", R.drawable.ic_display, "Résolution, fréquence, HDR, son et volume.", Apps.SET_DISPLAY));
+                r.add(fireRow("Réseau", R.drawable.ic_wifi, "Wi-Fi et connexion Internet.", Apps.SET_NETWORK));
+                r.add(fireRow("Télécommandes et appareils", R.drawable.ic_remote, "Télécommandes, manettes et appareils Bluetooth.", Apps.SET_REMOTES));
+                r.add(fireRow("Applications", R.drawable.ic_apps, "Applis installées : stockage, données, désinstallation.", Apps.SET_APPS));
+                r.add(fireRow("Préférences", R.drawable.ic_tune, "Langue, fuseau horaire, contrôle parental, notifications.", Apps.SET_PREFS));
+                r.add(fireRow("Système", R.drawable.ic_info, "À propos, stockage et redémarrage du Fire TV.", Apps.SET_DEVICE));
                 return r;
         });
         s.push(home);
@@ -668,27 +698,74 @@ public class HomeActivity extends Activity {
                         "Le fond de l'accueil reprend en flou les couleurs de l'appli sélectionnée.", dyn, () -> {
                             prefs.setDynamicBackground(!dyn);
                             heroPending = null;
-                            applyHero();
+                            showHero(heroNeutral);
                             s.refresh();
                         }));
                 r.add(toggle("Sons de navigation", R.drawable.ic_remote,
-                        "Petits sons doux quand on se déplace et qu'on sélectionne.", snd, () -> {
+                        "Petit clic discret quand on se déplace et qu'on sélectionne.", snd, () -> {
                             prefs.setSounds(!snd);
                             sounds.enabled = !snd;
                             s.refresh();
                         }));
                 r.add(link("Réafficher les applis masquées", R.drawable.ic_apps,
                         "Remet dans le dossier Applications les applis masquées avec le bouton Menu.", () -> {
-                            prefs.unhideAll();
-                            build();
-                            toast("Toutes les applis sont de nouveau visibles");
+                            List<String> l = new ArrayList<>();
+                            List<Runnable> a = new ArrayList<>();
+                            l.add("Réafficher");
+                            a.add(() -> {
+                                popLayer();
+                                prefs.unhideAll();
+                                build();
+                                toast("Les applis masquées sont de nouveau visibles");
+                            });
+                            l.add("Annuler");
+                            a.add(this::popLayer);
+                            showSheet("Réafficher les applis masquées ?", l, a);
                         }));
                 SettingsScreen.Row about = new SettingsScreen.Row("Version", R.drawable.ic_nova,
                         "Nova, écran d'accueil léger pour Fire TV.\ngithub.com/x3Lo/nova-firetv");
-                about.value = "Nova 2.1";
+                about.value = "Nova " + versionName();
                 r.add(about);
                 return r;
         });
+    }
+
+    /** Économiseur d'écran : horloge Nova, photos Amazon ou aucun (réglage système, via root). */
+    private SettingsScreen.Page dreamPage(SettingsScreen s) {
+        return new SettingsScreen.Page("Économiseur d'écran", () -> {
+                List<SettingsScreen.Row> r = new ArrayList<>();
+                String cur = Dream.current(this);
+                r.add(choice("Horloge Nova", R.drawable.ic_time,
+                        "Écran noir avec l'heure et la date, discrètes. Elles changent de place chaque minute pour ne pas marquer l'écran.",
+                        Dream.NOVA.equals(cur), () -> Dream.set(this, Dream.NOVA, ok -> afterDream(s, ok))));
+                r.add(choice("Aucun", R.drawable.ic_display,
+                        "Rien ne s'affiche : l'accueil reste à l'écran jusqu'à la mise en veille du Fire TV.",
+                        Dream.NONE.equals(cur), () -> Dream.set(this, Dream.NONE, ok -> afterDream(s, ok))));
+                r.add(choice("Photos Amazon", R.drawable.ic_apps,
+                        "L'économiseur d'origine du Fire TV, avec ses photos.",
+                        Dream.AMAZON.equals(cur), () -> Dream.set(this, Dream.AMAZON, ok -> afterDream(s, ok))));
+                return r;
+        });
+    }
+
+    private void afterDream(SettingsScreen s, boolean ok) {
+        if (!ok) toast("Accès root refusé : autorise Nova dans Magisk");
+        s.refresh();
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    private SettingsScreen.Row choice(String label, int glyph, String desc, boolean on, Runnable action) {
+        SettingsScreen.Row r = new SettingsScreen.Row(label, glyph, desc);
+        r.value = on ? "✓" : "";
+        r.action = action;
+        return r;
     }
 
     private SettingsScreen.Row link(String label, int glyph, String desc, Runnable action) {
@@ -698,8 +775,8 @@ public class HomeActivity extends Activity {
         return r;
     }
 
-    private SettingsScreen.Row fireRow(String label, int glyph, String desc, AppEntry target) {
-        return link(label, glyph, desc, () -> launch(target));
+    private SettingsScreen.Row fireRow(String label, int glyph, String desc, String screen) {
+        return link(label, glyph, desc, () -> launch(Apps.setting(screen)));
     }
 
     private SettingsScreen.Row toggle(String label, int glyph, String desc, boolean on, Runnable action) {
@@ -719,9 +796,9 @@ public class HomeActivity extends Activity {
         actions.add(() -> { prefs.toggleFavorite(e.pkg); focusPkg = e.pkg; popLayer(); build(); });
         if (fav) {
             labels.add("Déplacer vers la gauche");
-            actions.add(() -> { prefs.moveFavorite(e.pkg, -1); focusPkg = e.pkg; popLayer(); build(); });
+            actions.add(() -> { prefs.moveFavorite(e.pkg, -1, visibleFavs); focusPkg = e.pkg; popLayer(); build(); });
             labels.add("Déplacer vers la droite");
-            actions.add(() -> { prefs.moveFavorite(e.pkg, 1); focusPkg = e.pkg; popLayer(); build(); });
+            actions.add(() -> { prefs.moveFavorite(e.pkg, 1, visibleFavs); focusPkg = e.pkg; popLayer(); build(); });
         }
         labels.add("Masquer cette appli");
         actions.add(() -> { prefs.hide(e.pkg); focusPkg = null; popLayer(); build(); });

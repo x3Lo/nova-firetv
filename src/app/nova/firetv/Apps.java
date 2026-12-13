@@ -53,34 +53,47 @@ final class Apps {
         return list;
     }
 
-    /** Raccourcis Réglages. Les écrans protégés par Amazon s'ouvrent via root (su). */
-    static List<AppEntry> settings() {
+    // Écrans de Réglages du Fire TV (paquet com.amazon.tv.settings.v2)
+    static final String SET_NETWORK = ".tv.network.NetworkActivity";
+    static final String SET_DISPLAY = ".tv.display_sounds.DisplayAndSoundsActivity";   // protégé : root
+    static final String SET_APPS = ".tv.applications.ApplicationsActivity";
+    static final String SET_REMOTES = ".tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity";
+    static final String SET_PREFS = ".tv.preferences.PreferencesActivity";              // protégé : root
+    static final String SET_DEVICE = ".tv.device.DeviceActivity";
+
+    /** Raccourci vers un écran de Réglages du Fire TV ; les écrans protégés par Amazon s'ouvrent via root. */
+    static AppEntry setting(String cls) {
         String p = "com.amazon.tv.settings.v2";
-        Object[][] items = {
-                {"Réseau", p + "/.tv.network.NetworkActivity", false, R.drawable.ic_wifi},
-                {"Affichage et sons", p + "/.tv.display_sounds.DisplayAndSoundsActivity", true, R.drawable.ic_display},
-                {"Applications", p + "/.tv.applications.ApplicationsActivity", false, R.drawable.ic_apps},
-                {"Télécommandes", p + "/.tv.controllers_bluetooth_devices.ControllersAndBluetoothActivity", false, R.drawable.ic_remote},
-                {"Préférences", p + "/.tv.preferences.PreferencesActivity", true, R.drawable.ic_tune},
-                {"Mon Fire TV", p + "/.tv.device.DeviceActivity", false, R.drawable.ic_info},
-        };
-        List<AppEntry> out = new ArrayList<>();
-        for (Object[] it : items) {
-            AppEntry e = new AppEntry();
-            e.label = (String) it[0];
-            e.pkg = "settings:" + it[1];
-            String comp = (String) it[1];
-            if ((Boolean) it[2]) {
-                e.rootComponent = comp;
-            } else {
-                String[] parts = comp.split("/");
-                String cls = parts[1].startsWith(".") ? parts[0] + parts[1] : parts[1];
-                e.intent = new Intent().setClassName(parts[0], cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            }
-            e.glyph = (Integer) it[3];
-            out.add(e);
+        AppEntry e = new AppEntry();
+        e.pkg = "settings:" + cls;
+        e.label = cls;
+        if (cls.equals(SET_DISPLAY) || cls.equals(SET_PREFS)) {
+            e.rootComponent = p + "/" + cls;
+        } else {
+            e.intent = new Intent().setClassName(p, p + cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         }
-        return out;
+        return e;
+    }
+
+    /**
+     * Empreinte rapide des applis installées (paquet + date de mise à jour), sans charger
+     * aucune image : permet de ne tout recharger que si quelque chose a changé.
+     */
+    static String signature(Context c) {
+        PackageManager pm = c.getPackageManager();
+        java.util.TreeSet<String> pkgs = new java.util.TreeSet<>();
+        for (String cat : new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
+            for (ResolveInfo ri : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(cat), 0)) {
+                pkgs.add(ri.activityInfo.packageName);
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String p : pkgs) {
+            sb.append(p).append(':');
+            try { sb.append(pm.getPackageInfo(p, 0).lastUpdateTime); } catch (Exception ignored) { }
+            sb.append(';');
+        }
+        return sb.toString();
     }
 
     /** Tuile unique « Réglages » en bas de l'accueil : ouvre le panneau des réglages. */

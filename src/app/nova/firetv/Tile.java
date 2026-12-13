@@ -69,7 +69,8 @@ final class Tile extends LinearLayout implements Runnable {
             grid.setOrientation(VERTICAL);
             grid.setGravity(Gravity.CENTER);
             int s = (int) (hDp * 0.27f * dp), gap = (int) (hDp * 0.07f * dp);
-            for (int r = 0; r < 2; r++) {
+            int rows = Math.max(1, Math.min(2, (e.minis.size() + 2) / 3)); // pas de ligne vide
+            for (int r = 0; r < rows; r++) {
                 LinearLayout row = new LinearLayout(c);
                 row.setOrientation(HORIZONTAL);
                 for (int k = 0; k < 3; k++) {

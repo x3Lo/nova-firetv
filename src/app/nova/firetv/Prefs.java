@@ -54,10 +54,14 @@ final class Prefs {
         sp.edit().putString("fav", join(f)).apply();
     }
 
-    /** Déplace un favori de dir cases (-1 = vers la gauche, +1 = vers la droite). */
-    void moveFavorite(String pkg, int dir) {
+    /**
+     * Déplace un favori d'une case (-1 = gauche, +1 = droite) parmi les favoris réellement
+     * affichés : on saute ceux qui ne sont pas installés ou sont masqués.
+     */
+    void moveFavorite(String pkg, int dir, Set<String> visible) {
         List<String> f = favorites();
         int i = f.indexOf(pkg), j = i + dir;
+        while (j >= 0 && j < f.size() && !visible.contains(f.get(j))) j += dir;
         if (i < 0 || j < 0 || j >= f.size()) return;
         f.set(i, f.get(j));
         f.set(j, pkg);
@@ -72,9 +76,9 @@ final class Prefs {
         sp.edit().putString("hidden", join(new ArrayList<>(h))).putString("fav", join(f)).apply();
     }
 
-    /** Réaffiche tout, sauf ce qui ne doit jamais apparaître (le launcher et l'accueil Amazon). */
+    /** Réaffiche les applis masquées à la main : on revient à la liste masquée par défaut. */
     void unhideAll() {
-        sp.edit().putString("hidden", "app.nova.firetv,com.amazon.tv.launcher,com.amazon.firehomestarter").apply();
+        sp.edit().putString("hidden", join(Arrays.asList(DEFAULT_HIDDEN))).apply();
     }
 
     boolean showStats() { return sp.getBoolean("stats", true); }

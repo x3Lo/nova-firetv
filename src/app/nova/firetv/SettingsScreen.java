@@ -164,8 +164,9 @@ final class SettingsScreen extends FrameLayout implements Runnable {
 
     /** Icône et description de gauche, avec un fondu doux à chaque changement de ligne. */
     void show(Row r) {
-        if (r == shown) return;
+        boolean same = shown != null && shown.label.equals(r.label);
         shown = r;
+        if (same) { desc.setText(r.desc); return; } // simple rafraîchissement : pas de fondu
         Drawable d = getContext().getDrawable(r.glyph).mutate();
         d.setTint(0xFFFFFFFF);
         icon.setImageDrawable(d);
@@ -179,7 +180,7 @@ final class SettingsScreen extends FrameLayout implements Runnable {
     @Override
     public void run() {
         long now = SystemClock.uptimeMillis();
-        float k = 1f - (float) Math.exp(-Math.max(1, now - last) / 70f);
+        float k = 1f - (float) Math.exp(-Math.min(Math.max(1, now - last), 24) / 70f);
         last = now;
         fade += (1f - fade) * k;
         if (fade > 0.995f) fade = 1f;

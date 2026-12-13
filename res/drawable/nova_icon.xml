@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône de l'application Nova : carré arrondi sombre façon tvOS avec une étoile scintillante blanche au centre. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Tout le fond est découpé selon le carré arrondi (rayon 10). -->
+    <group>
+        <clip-path
+            android:pathData="M10,0H38A10,10 0,0 1,48 10V38A10,10 0,0 1,38 48H10A10,10 0,0 1,0 38V10A10,10 0,0 1,10 0Z" />
+
+        <!-- Fond principal gris très sombre. -->
+        <path
+            android:fillColor="#2C2C2E"
+            android:pathData="M0,0H48V48H0Z" />
+
+        <!-- Reflet discret sur la moitié haute, bord inférieur incurvé. -->
+        <path
+            android:fillColor="#3A3A3C"
+            android:fillAlpha="0.6"
+            android:pathData="M0,0H48V20Q24,28 0,20Z" />
+    </group>
+
+    <!-- Étoile à 4 branches (glyphe 24x24) agrandie x1,44 et centrée : environ 60 % de l'icône. -->
+    <group
+        android:scaleX="1.44"
+        android:scaleY="1.44"
+        android:translateX="6.72"
+        android:translateY="6.72">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M12,2l2.4,7.2L22,12l-7.6,2.8L12,22l-2.4,-7.2L2,12l7.6,-2.8z" />
+    </group>
+</vector>

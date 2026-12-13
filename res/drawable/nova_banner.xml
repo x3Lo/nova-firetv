@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bannière Fire TV / Android TV de Nova (16:9) : fond sombre arrondi, étoile scintillante et le mot NOVA en tracés vectoriels. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- Fond découpé selon un rectangle arrondi (rayon 16) occupant tout le viewport. -->
+    <group>
+        <clip-path
+            android:pathData="M16,0H304A16,16 0,0 1,320 16V164A16,16 0,0 1,304 180H16A16,16 0,0 1,0 164V16A16,16 0,0 1,16 0Z" />
+
+        <!-- Fond principal presque noir. -->
+        <path
+            android:fillColor="#1C1C1E"
+            android:pathData="M0,0H320V180H0Z" />
+
+        <!-- Bande diagonale légèrement plus claire pour donner de la profondeur. -->
+        <path
+            android:fillColor="#2C2C2E"
+            android:pathData="M150,0H260L170,180H60Z" />
+    </group>
+
+    <!-- Étoile à 4 branches (glyphe 24x24) agrandie x3,5 (70 unités de haut), centrée en (72, 90). -->
+    <group
+        android:scaleX="3.5"
+        android:scaleY="3.5"
+        android:translateX="30"
+        android:translateY="48">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M12,2l2.4,7.2L22,12l-7.6,2.8L12,22l-2.4,-7.2L2,12l7.6,-2.8z" />
+    </group>
+
+    <!-- Lettre N : traits de 7 unités, hauteur totale 44 (de y=68 à y=112). -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M135.5,108.5V71.5L158.5,108.5V71.5" />
+
+    <!-- Lettre O : cercle de 44 unités de diamètre extérieur. -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7"
+        android:pathData="M175.5,90A18.5,18.5 0,1 1,212.5 90A18.5,18.5 0,1 1,175.5 90Z" />
+
+    <!-- Lettre V. -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M229.5,71.5L242,108.5L254.5,71.5" />
+
+    <!-- Lettre A : deux jambages et une barre transversale. -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M271.5,108.5L284,71.5L296.5,108.5M276.2,97H291.8" />
+</vector>

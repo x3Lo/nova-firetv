@@ -24,7 +24,7 @@ final class SettingsRow extends LinearLayout implements Runnable {
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setFocusable(true);
-        setClickable(true);
+        setClickable(r.action != null);
         setSoundEffectsEnabled(false);
         setPadding(px(22), 0, px(22), 0);
         bg = new GradientDrawable();
