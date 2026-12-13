@@ -472,10 +472,10 @@ public class HomeActivity extends Activity {
         top.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setGravity(Gravity.CENTER_HORIZONTAL);
+        right.setGravity(Gravity.END);
         clock = text("", 44, "sans-serif-light", Theme.LABEL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
-        clp.gravity = Gravity.CENTER_HORIZONTAL; // météo centrée sous l'heure
+        clp.gravity = Gravity.END; // heure et météo alignées à droite, comme les pastilles
         right.addView(clock, clp);
         // Météo : petite ligne sous l'heure
         wxRow = new LinearLayout(this);
@@ -490,7 +490,7 @@ public class HomeActivity extends Activity {
         wxRow.setVisibility(View.GONE);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-2, -2);
         wlp.topMargin = px(6);
-        wlp.gravity = Gravity.CENTER_HORIZONTAL;
+        wlp.gravity = Gravity.END;
         right.addView(wxRow, wlp);
         top.addView(right);
         box.addView(top);
@@ -1067,7 +1067,7 @@ public class HomeActivity extends Activity {
         d.setTint(Theme.LABEL_SECONDARY);
         wxIcon.setImageDrawable(d);
         String l = Weather.label(code, day);
-        wxText.setText(temp + "°" + (l.isEmpty() ? "" : " · " + l) + " · " + place);
+        wxText.setText(temp + "° · " + place); // ligne courte : l'icône dit déjà le temps qu'il fait
         wxRow.setVisibility(View.VISIBLE);
     }
 
