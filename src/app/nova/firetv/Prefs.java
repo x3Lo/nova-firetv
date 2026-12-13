@@ -109,6 +109,25 @@ final class Prefs {
 
     void setDynamicBackground(boolean v) { sp.edit().putBoolean("dynbg", v).apply(); }
 
+    /** Météo : 0 = automatique (selon la connexion), 1 = ville choisie, 2 = désactivée. */
+    int weatherMode() { return sp.getInt("wxMode", 0); }
+
+    void setWeatherMode(int m) { sp.edit().putInt("wxMode", m).remove("wx").apply(); }
+
+    /** Position automatique trouvée (ville, coordonnées) et quand. */
+    String autoCity() { return sp.getString("autoCity", ""); }
+
+    double autoLat() { return Double.longBitsToDouble(sp.getLong("autoLat", 0)); }
+
+    double autoLon() { return Double.longBitsToDouble(sp.getLong("autoLon", 0)); }
+
+    long autoTime() { return sp.getLong("autoTime", 0); }
+
+    void setAuto(String name, double lat, double lon) {
+        sp.edit().putString("autoCity", name).putLong("autoLat", Double.doubleToLongBits(lat))
+                .putLong("autoLon", Double.doubleToLongBits(lon)).putLong("autoTime", System.currentTimeMillis()).apply();
+    }
+
     /** Ville de la météo (vide : météo désactivée) et ses coordonnées. */
     String city() { return sp.getString("city", ""); }
 

@@ -472,10 +472,10 @@ public class HomeActivity extends Activity {
         top.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setGravity(Gravity.END);
+        right.setGravity(Gravity.CENTER_HORIZONTAL);
         clock = text("", 44, "sans-serif-light", Theme.LABEL);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
-        clp.gravity = Gravity.END; // heure alignée à droite, au-dessus de la météo
+        clp.gravity = Gravity.CENTER_HORIZONTAL; // météo centrée sous l'heure
         right.addView(clock, clp);
         // Météo : petite ligne sous l'heure
         wxRow = new LinearLayout(this);
@@ -490,7 +490,7 @@ public class HomeActivity extends Activity {
         wxRow.setVisibility(View.GONE);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-2, -2);
         wlp.topMargin = px(6);
-        wlp.gravity = Gravity.END;
+        wlp.gravity = Gravity.CENTER_HORIZONTAL;
         right.addView(wxRow, wlp);
         top.addView(right);
         box.addView(top);
@@ -552,7 +552,7 @@ public class HomeActivity extends Activity {
         String d = new SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now);
         date.setText(d.substring(0, 1).toUpperCase(Locale.FRANCE) + d.substring(1));
         clock.setText(new SimpleDateFormat("HH:mm", Locale.FRANCE).format(now));
-        if (!prefs.city().isEmpty() && System.currentTimeMillis() - wxFetched > 30 * 60_000L) refreshWeather();
+        if (System.currentTimeMillis() - wxFetched > 30 * 60_000L) refreshWeather();
         h.removeCallbacks(tick);
         h.postDelayed(tick, 60_000 - (System.currentTimeMillis() % 60_000) + 50);
     }
@@ -801,9 +801,10 @@ public class HomeActivity extends Activity {
                 });
                 r.add(who);
                 SettingsScreen.Row wx = new SettingsScreen.Row("Météo", R.drawable.ic_w_partly,
-                        "La météo du moment sous l'heure (Open-Meteo, gratuit). Indique ta ville ; laisse vide pour ne pas l'afficher.");
-                wx.value = prefs.city().isEmpty() ? "Désactivée" : prefs.city();
-                wx.action = () -> editText("Ville pour la météo", prefs.city(), "Ex. : Rennes", v -> setCity(v, s));
+                        "La météo du moment sous l'heure (Open-Meteo, gratuit) : selon ta position ou pour la ville de ton choix.");
+                wx.value = wxSummary();
+                wx.chevron = true;
+                wx.action = () -> s.push(weatherPage(s));
                 r.add(wx);
                 SettingsScreen.Row bg = new SettingsScreen.Row("Couleur du fond", R.drawable.ic_display,
                         "La teinte du fond de l'accueil (quand il ne reprend pas les couleurs de l'appli sélectionnée).");
@@ -958,14 +959,48 @@ public class HomeActivity extends Activity {
         });
     }
 
+    private String wxSummary() {
+        int m = prefs.weatherMode();
+        if (m == 2) return "Désactivée";
+        if (m == 1) return prefs.city().isEmpty() ? "Aucune ville" : prefs.city();
+        return prefs.autoCity().isEmpty() ? "Automatique" : "Auto · " + prefs.autoCity();
+    }
+
+    private SettingsScreen.Page weatherPage(SettingsScreen s) {
+        return new SettingsScreen.Page("Météo", () -> {
+            List<SettingsScreen.Row> r = new ArrayList<>();
+            int m = prefs.weatherMode();
+            SettingsScreen.Row auto = new SettingsScreen.Row("Selon ma position", R.drawable.ic_wifi,
+                    "Le Fire TV n'a pas de GPS : la ville est déduite de ta connexion internet (ip-api.com). "
+                            + "Souvent juste, parfois la ville de ton opérateur."
+                            + (prefs.autoCity().isEmpty() ? "" : " Position trouvée : " + prefs.autoCity() + "."));
+            auto.value = m == 0 ? "✓" : null;
+            auto.action = () -> {
+                prefs.setWeatherMode(0);
+                wxFetched = 0;
+                prefs.setAuto("", 0, 0); // relocalise tout de suite
+                showWeather();
+                refreshWeather();
+                s.refresh();
+            };
+            r.add(auto);
+            SettingsScreen.Row city = new SettingsScreen.Row("Choisir une ville", R.drawable.ic_w_partly,
+                    "La météo d'une ville précise, à taper avec le clavier du Fire TV.");
+            city.value = m == 1 && !prefs.city().isEmpty() ? "✓ " + prefs.city() : null;
+            city.action = () -> editText("Ville pour la météo", prefs.city(), "Ex. : Rennes", v -> setCity(v, s));
+            r.add(city);
+            SettingsScreen.Row off = new SettingsScreen.Row("Ne pas afficher", R.drawable.ic_w_cloud,
+                    "Pas de météo sur l'accueil (aucune connexion à internet pour la météo).");
+            off.value = m == 2 ? "✓" : null;
+            off.action = () -> { prefs.setWeatherMode(2); showWeather(); s.refresh(); };
+            r.add(off);
+            return r;
+        });
+    }
+
     /** Nouvelle ville : recherche (hors du fil d'affichage), puis enregistrement et météo. */
     private void setCity(String city, SettingsScreen s) {
-        if (city.isEmpty()) {
-            prefs.setCity("", 0, 0);
-            showWeather();
-            s.refresh();
-            return;
-        }
+        if (city.isEmpty()) return;
         toast("Recherche de « " + city + " »…");
         new Thread(() -> {
             Weather.Place p;
@@ -974,6 +1009,7 @@ public class HomeActivity extends Activity {
             runOnUiThread(() -> {
                 if (place == null) { toast("Ville introuvable (ou pas de connexion)"); return; }
                 prefs.setCity(place.name, place.lat, place.lon);
+                prefs.setWeatherMode(1);
                 wxFetched = 0;
                 showWeather();
                 refreshWeather();
@@ -983,11 +1019,22 @@ public class HomeActivity extends Activity {
     }
 
     private void refreshWeather() {
-        if (prefs.city().isEmpty() || wxLoading) return;
+        int mode = prefs.weatherMode();
+        if (mode == 2 || (mode == 1 && prefs.city().isEmpty()) || wxLoading) return;
         wxLoading = true;
-        final double lat = prefs.lat(), lon = prefs.lon();
         new Thread(() -> {
             try {
+                double lat = prefs.lat(), lon = prefs.lon();
+                if (mode == 0) {
+                    // position déduite de la connexion, relue toutes les 6 h
+                    if (prefs.autoCity().isEmpty() || System.currentTimeMillis() - prefs.autoTime() > 6 * 3600_000L) {
+                        Weather.Place p = Weather.locate();
+                        if (p == null) throw new Exception("position introuvable");
+                        prefs.setAuto(p.name, p.lat, p.lon);
+                    }
+                    lat = prefs.autoLat();
+                    lon = prefs.autoLon();
+                }
                 Weather.Now n = Weather.current(lat, lon);
                 runOnUiThread(() -> {
                     wxFetched = System.currentTimeMillis();
@@ -1006,7 +1053,9 @@ public class HomeActivity extends Activity {
     /** Affiche la dernière météo connue (masquée si pas de ville ou si elle date de plus de 3 h). */
     private void showWeather() {
         String[] c = prefs.weatherCache().split("\\|");
-        if (prefs.city().isEmpty() || c.length < 4
+        int mode = prefs.weatherMode();
+        String place = mode == 0 ? prefs.autoCity() : prefs.city();
+        if (mode == 2 || place.isEmpty() || c.length < 4
                 || System.currentTimeMillis() - Long.parseLong(c[3]) > 3 * 3600_000L) {
             wxRow.setVisibility(View.GONE);
             return;
@@ -1018,7 +1067,7 @@ public class HomeActivity extends Activity {
         d.setTint(Theme.LABEL_SECONDARY);
         wxIcon.setImageDrawable(d);
         String l = Weather.label(code, day);
-        wxText.setText(temp + "°" + (l.isEmpty() ? "" : " · " + l) + " · " + prefs.city());
+        wxText.setText(temp + "°" + (l.isEmpty() ? "" : " · " + l) + " · " + place);
         wxRow.setVisibility(View.VISIBLE);
     }
 

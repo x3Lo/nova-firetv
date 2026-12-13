@@ -9,7 +9,7 @@ Launcher (écran d'accueil) natif pour les **vieux Fire TV** (testé sur le Fire
 - **Favoris** (rangée du haut), un **dossier Applications** façon tvOS pour toutes les autres applis, et tuile **Réglages** en bas, qui ouvre un écran Réglages façon Apple TV : grande icône et description à gauche, liste à droite, sous-menus, Retour pour remonter. Il contient les réglages du Fire TV (Vidéo et audio, Réseau, Télécommandes, Applications, Préférences, Système) et ceux de Nova (statistiques, fond coloré, sons, applis masquées).
 - **Économiseur d'écran Nova** : écran noir, heure et date discrètes qui changent de place chaque minute. Dans Réglages › Économiseur d'écran, on choisit entre l'horloge Nova, aucun économiseur ou les photos Amazon (le changement passe par root).
 - **Bonjour personnalisé** : « Bonjour / Bonsoir + prénom » en haut de l'accueil, prénom modifiable dans Réglages › Écran d'accueil › Prénom (laisser vide pour un simple « Bonjour »).
-- **Météo** sous l'heure (Open-Meteo, gratuit, sans compte) : ville à choisir dans Réglages › Écran d'accueil › Météo.
+- **Météo** sous l'heure (Open-Meteo, gratuit, sans compte) : selon la position déduite de la connexion (ip-api.com, le Fire TV n'a pas de GPS) ou pour une ville choisie, dans Réglages › Écran d'accueil › Météo.
 - **Couleur du fond** au choix : Graphite, Bleu nuit, Aurore, Prune, Ambre.
 - **Garde-fou** : si Nova plante 2 fois en 10 minutes, il démarre sur un écran de secours qui propose de réactiver l'accueil Amazon (rien n'est fait sans confirmation).
 - **Navigation** : défilement doux et petit clic discret à chaque déplacement, à la place du son système de Fire OS. Les sons, générés par `tools/sounds.py`, se coupent dans les Réglages.

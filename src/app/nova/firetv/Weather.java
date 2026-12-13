@@ -44,6 +44,16 @@ final class Weather {
         return new Place(best.getString("name"), best.getDouble("latitude"), best.getDouble("longitude"));
     }
 
+    /**
+     * Position approximative d'après la connexion internet (le Fire TV n'a pas de GPS) :
+     * service gratuit ip-api.com, en HTTP simple (sa version gratuite n'a pas de HTTPS).
+     */
+    static Place locate() throws Exception {
+        JSONObject o = new JSONObject(read("http://ip-api.com/json/?fields=status,city,lat,lon&lang=fr"));
+        if (!"success".equals(o.optString("status"))) return null;
+        return new Place(o.getString("city"), o.getDouble("lat"), o.getDouble("lon"));
+    }
+
     static Now current(double lat, double lon) throws Exception {
         JSONObject o = get(String.format(Locale.US,
                 "api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,weather_code,is_day&timezone=auto",
