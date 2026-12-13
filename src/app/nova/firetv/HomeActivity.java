@@ -118,7 +118,7 @@ public class HomeActivity extends Activity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setClipChildren(false);
         content.setClipToPadding(false);
-        content.setPadding(px(64), px(20), px(56), px(56));
+        content.setPadding(px(64), px(20), px(64), px(56)); // même marge à gauche et à droite
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -473,7 +473,7 @@ public class HomeActivity extends Activity {
         LinearLayout right = new LinearLayout(this);
         right.setOrientation(LinearLayout.VERTICAL);
         right.setGravity(Gravity.END);
-        clock = text("", 44, "sans-serif-light", Theme.LABEL);
+        clock = text("", 32, "sans-serif-medium", Theme.LABEL); // même taille que « Bonjour » : lignes alignées
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
         clp.gravity = Gravity.END; // heure et météo alignées à droite, comme les pastilles
         right.addView(clock, clp);
@@ -482,7 +482,7 @@ public class HomeActivity extends Activity {
         wxRow.setOrientation(LinearLayout.HORIZONTAL);
         wxRow.setGravity(Gravity.CENTER_VERTICAL);
         wxIcon = new ImageView(this);
-        LinearLayout.LayoutParams wil = new LinearLayout.LayoutParams(px(18), px(18));
+        LinearLayout.LayoutParams wil = new LinearLayout.LayoutParams(px(15), px(15));
         wil.rightMargin = px(7);
         wxRow.addView(wxIcon, wil);
         wxText = text("", 15, "sans-serif", Theme.LABEL_SECONDARY);
