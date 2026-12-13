@@ -62,21 +62,6 @@ final class Weather {
         return new Now((int) Math.round(c.getDouble("temperature_2m")), c.getInt("weather_code"), c.optInt("is_day", 1) == 1);
     }
 
-    /** Code météo WMO -> texte court. */
-    static String label(int code, boolean day) {
-        if (code == 0) return day ? "Ensoleillé" : "Ciel dégagé";
-        if (code <= 2) return "Éclaircies";
-        if (code == 3) return "Couvert";
-        if (code == 45 || code == 48) return "Brouillard";
-        if (code >= 51 && code <= 57) return "Bruine";
-        if (code >= 61 && code <= 67) return "Pluie";
-        if (code >= 71 && code <= 77) return "Neige";
-        if (code >= 80 && code <= 82) return "Averses";
-        if (code == 85 || code == 86) return "Averses de neige";
-        if (code >= 95) return "Orage";
-        return "";
-    }
-
     /** Code météo WMO -> pictogramme. */
     static int icon(int code, boolean day) {
         if (code == 0) return day ? R.drawable.ic_w_sun : R.drawable.ic_w_moon;

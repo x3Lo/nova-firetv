@@ -38,6 +38,7 @@ final class Prefs {
                     .putString("fav", join(Arrays.asList(DEFAULT_FAVORITES)))
                     .putString("hidden", join(Arrays.asList(DEFAULT_HIDDEN)))
                     .putBoolean("init", true)
+                    .putInt("wxMode", 2) // nouvelle installation : météo désactivée tant qu'on ne la choisit pas
                     .putString("hiddenDefaults", join(Arrays.asList(DEFAULT_HIDDEN)))
                     .apply();
         } else {
@@ -124,7 +125,9 @@ final class Prefs {
     long autoTime() { return sp.getLong("autoTime", 0); }
 
     void setAuto(String name, double lat, double lon) {
-        sp.edit().putString("autoCity", name).putLong("autoLat", Double.doubleToLongBits(lat))
+        SharedPreferences.Editor e = sp.edit();
+        if (!name.equals(autoCity())) e.remove("wx"); // autre ville : l'ancienne météo ne vaut plus
+        e.putString("autoCity", name).putLong("autoLat", Double.doubleToLongBits(lat))
                 .putLong("autoLon", Double.doubleToLongBits(lon)).putLong("autoTime", System.currentTimeMillis()).apply();
     }
 

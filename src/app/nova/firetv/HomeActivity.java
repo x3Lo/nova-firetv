@@ -1052,6 +1052,16 @@ public class HomeActivity extends Activity {
 
     /** Affiche la dernière météo connue (masquée si pas de ville ou si elle date de plus de 3 h). */
     private void showWeather() {
+        try {
+            showWeatherUnsafe();
+        } catch (RuntimeException e) {
+            // données enregistrées illisibles : on les oublie plutôt que de planter
+            prefs.setWeatherCache("");
+            wxRow.setVisibility(View.GONE);
+        }
+    }
+
+    private void showWeatherUnsafe() {
         String[] c = prefs.weatherCache().split("\\|");
         int mode = prefs.weatherMode();
         String place = mode == 0 ? prefs.autoCity() : prefs.city();
@@ -1066,7 +1076,6 @@ public class HomeActivity extends Activity {
         Drawable d = getDrawable(Weather.icon(code, day)).mutate();
         d.setTint(Theme.LABEL_SECONDARY);
         wxIcon.setImageDrawable(d);
-        String l = Weather.label(code, day);
         wxText.setText(temp + "° · " + place); // ligne courte : l'icône dit déjà le temps qu'il fait
         wxRow.setVisibility(View.VISIBLE);
     }
