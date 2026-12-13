@@ -56,7 +56,11 @@ public class HomeActivity extends Activity {
     private AppEntry heroPending;
     private SmoothScroll.Vertical scroll;
     private LinearLayout content, statsRow;
-    private TextView greeting, date, clock;
+    private TextView greeting, date, clock, wxText;
+    private ImageView wxIcon;
+    private LinearLayout wxRow;
+    private long wxFetched;
+    private volatile boolean wxLoading;
     private TextView sTemp, sCpu, sRam, sStorage, sWifi, sUptime;
     private Sounds sounds;
     private final List<Layer> layers = new ArrayList<>();
@@ -133,6 +137,8 @@ public class HomeActivity extends Activity {
         statsRow.setVisibility(prefs.showStats() ? View.VISIBLE : View.GONE);
         startStats();
         loadApps(); // reconstruit seulement si des applis ont été installées ou supprimées
+        showWeather();
+        if (System.currentTimeMillis() - wxFetched > 30 * 60_000L) refreshWeather();
     }
 
     @Override
@@ -464,8 +470,29 @@ public class HomeActivity extends Activity {
         left.addView(greeting);
         left.addView(date);
         top.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        right.setGravity(Gravity.END);
         clock = text("", 44, "sans-serif-light", Theme.LABEL);
-        top.addView(clock);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+        clp.gravity = Gravity.END; // heure alignée à droite, au-dessus de la météo
+        right.addView(clock, clp);
+        // Météo : petite ligne sous l'heure
+        wxRow = new LinearLayout(this);
+        wxRow.setOrientation(LinearLayout.HORIZONTAL);
+        wxRow.setGravity(Gravity.CENTER_VERTICAL);
+        wxIcon = new ImageView(this);
+        LinearLayout.LayoutParams wil = new LinearLayout.LayoutParams(px(18), px(18));
+        wil.rightMargin = px(7);
+        wxRow.addView(wxIcon, wil);
+        wxText = text("", 15, "sans-serif", Theme.LABEL_SECONDARY);
+        wxRow.addView(wxText);
+        wxRow.setVisibility(View.GONE);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-2, -2);
+        wlp.topMargin = px(6);
+        wlp.gravity = Gravity.END;
+        right.addView(wxRow, wlp);
+        top.addView(right);
         box.addView(top);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -525,6 +552,7 @@ public class HomeActivity extends Activity {
         String d = new SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(now);
         date.setText(d.substring(0, 1).toUpperCase(Locale.FRANCE) + d.substring(1));
         clock.setText(new SimpleDateFormat("HH:mm", Locale.FRANCE).format(now));
+        if (!prefs.city().isEmpty() && System.currentTimeMillis() - wxFetched > 30 * 60_000L) refreshWeather();
         h.removeCallbacks(tick);
         h.postDelayed(tick, 60_000 - (System.currentTimeMillis() % 60_000) + 50);
     }
@@ -593,7 +621,7 @@ public class HomeActivity extends Activity {
             soft.recycle();
         } else {
             GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{Theme.BG_TOP, Theme.BG_BOTTOM});
+                    Theme.BG_COLORS[Math.min(Math.max(prefs.background(), 0), Theme.BG_COLORS.length - 1)]);
             g.setBounds(0, 0, 160, 90);
             g.draw(cv);
         }
@@ -766,8 +794,23 @@ public class HomeActivity extends Activity {
                 SettingsScreen.Row who = new SettingsScreen.Row("Prénom", R.drawable.ic_nova,
                         "Le prénom affiché dans le bonjour de l'accueil. Laisse vide pour un simple « Bonjour ».");
                 who.value = prefs.name().isEmpty() ? "Aucun" : prefs.name();
-                who.action = () -> editName(s);
+                who.action = () -> editText("Prénom", prefs.name(), "Ton prénom", v -> {
+                    prefs.setName(v);
+                    updateClock();
+                    s.refresh();
+                });
                 r.add(who);
+                SettingsScreen.Row wx = new SettingsScreen.Row("Météo", R.drawable.ic_w_partly,
+                        "La météo du moment sous l'heure (Open-Meteo, gratuit). Indique ta ville ; laisse vide pour ne pas l'afficher.");
+                wx.value = prefs.city().isEmpty() ? "Désactivée" : prefs.city();
+                wx.action = () -> editText("Ville pour la météo", prefs.city(), "Ex. : Rennes", v -> setCity(v, s));
+                r.add(wx);
+                SettingsScreen.Row bg = new SettingsScreen.Row("Couleur du fond", R.drawable.ic_display,
+                        "La teinte du fond de l'accueil (quand il ne reprend pas les couleurs de l'appli sélectionnée).");
+                bg.value = Theme.BG_NAMES[Math.min(prefs.background(), Theme.BG_NAMES.length - 1)];
+                bg.chevron = true;
+                bg.action = () -> s.push(backgroundPage(s));
+                r.add(bg);
                 r.add(toggle("Statistiques en haut", R.drawable.ic_speed,
                         "Température, processeur, mémoire, stockage, Wi-Fi et durée d'allumage, en haut à droite.", st, () -> {
                             prefs.setShowStats(!st);
@@ -894,8 +937,97 @@ public class HomeActivity extends Activity {
         showSheet(e.label, labels, actions);
     }
 
-    /** Feuille pour changer le prénom : champ texte (clavier du Fire TV) + Enregistrer / Annuler. */
-    private void editName(SettingsScreen s) {
+    private SettingsScreen.Page backgroundPage(SettingsScreen s) {
+        return new SettingsScreen.Page("Couleur du fond", () -> {
+            List<SettingsScreen.Row> r = new ArrayList<>();
+            for (int i = 0; i < Theme.BG_NAMES.length; i++) {
+                final int k = i;
+                SettingsScreen.Row row = new SettingsScreen.Row(Theme.BG_NAMES[i], R.drawable.ic_display,
+                        "Fond « " + Theme.BG_NAMES[i] + " » pour l'accueil. Le voile sombre reste le même : les tuiles restent lisibles.");
+                row.value = prefs.background() == i ? "✓" : null;
+                row.action = () -> {
+                    prefs.setBackground(k);
+                    heroNeutral = backdrop(null);
+                    heroPending = null;
+                    showHero(heroNeutral);
+                    s.refresh();
+                };
+                r.add(row);
+            }
+            return r;
+        });
+    }
+
+    /** Nouvelle ville : recherche (hors du fil d'affichage), puis enregistrement et météo. */
+    private void setCity(String city, SettingsScreen s) {
+        if (city.isEmpty()) {
+            prefs.setCity("", 0, 0);
+            showWeather();
+            s.refresh();
+            return;
+        }
+        toast("Recherche de « " + city + " »…");
+        new Thread(() -> {
+            Weather.Place p;
+            try { p = Weather.find(city); } catch (Exception e) { p = null; Log.w("Nova", "météo", e); }
+            final Weather.Place place = p;
+            runOnUiThread(() -> {
+                if (place == null) { toast("Ville introuvable (ou pas de connexion)"); return; }
+                prefs.setCity(place.name, place.lat, place.lon);
+                wxFetched = 0;
+                showWeather();
+                refreshWeather();
+                s.refresh();
+            });
+        }, "nova-geo").start();
+    }
+
+    private void refreshWeather() {
+        if (prefs.city().isEmpty() || wxLoading) return;
+        wxLoading = true;
+        final double lat = prefs.lat(), lon = prefs.lon();
+        new Thread(() -> {
+            try {
+                Weather.Now n = Weather.current(lat, lon);
+                runOnUiThread(() -> {
+                    wxFetched = System.currentTimeMillis();
+                    prefs.setWeatherCache(n.temp + "|" + n.code + "|" + (n.day ? 1 : 0) + "|" + wxFetched);
+                    showWeather();
+                });
+            } catch (Exception e) {
+                Log.w("Nova", "météo", e);
+                runOnUiThread(() -> wxFetched = System.currentTimeMillis() - 25 * 60_000L); // nouvel essai dans 5 min
+            } finally {
+                wxLoading = false;
+            }
+        }, "nova-weather").start();
+    }
+
+    /** Affiche la dernière météo connue (masquée si pas de ville ou si elle date de plus de 3 h). */
+    private void showWeather() {
+        String[] c = prefs.weatherCache().split("\\|");
+        if (prefs.city().isEmpty() || c.length < 4
+                || System.currentTimeMillis() - Long.parseLong(c[3]) > 3 * 3600_000L) {
+            wxRow.setVisibility(View.GONE);
+            return;
+        }
+        int temp = Integer.parseInt(c[0]), code = Integer.parseInt(c[1]);
+        boolean day = "1".equals(c[2]);
+        if (wxFetched == 0) wxFetched = Long.parseLong(c[3]);
+        Drawable d = getDrawable(Weather.icon(code, day)).mutate();
+        d.setTint(Theme.LABEL_SECONDARY);
+        wxIcon.setImageDrawable(d);
+        String l = Weather.label(code, day);
+        wxText.setText(temp + "°" + (l.isEmpty() ? "" : " · " + l) + " · " + prefs.city());
+        wxRow.setVisibility(View.VISIBLE);
+    }
+
+    interface TextDone {
+        void done(String value);
+    }
+
+    /** Feuille de saisie : champ texte (clavier du Fire TV) + Enregistrer / Annuler. */
+    private void editText(String titleText, String value, String hint, TextDone done) {
         FrameLayout v = new FrameLayout(this);
         v.setBackgroundColor(0xB3000000);
         v.setClickable(true);
@@ -908,22 +1040,22 @@ public class HomeActivity extends Activity {
         cbg.setStroke(Math.max(1, px(0.75f)), 0x26FFFFFF);
         card.setBackground(cbg);
         card.setElevation(px(24));
-        TextView title = text("Prénom", 22, "sans-serif-medium", Theme.LABEL);
+        TextView title = text(titleText, 22, "sans-serif-medium", Theme.LABEL);
         title.setPadding(px(6), 0, 0, px(16));
         card.addView(title);
 
         android.widget.EditText field = new android.widget.EditText(this);
-        field.setText(prefs.name());
+        field.setText(value);
         field.setSelection(field.getText().length());
         field.setSingleLine(true);
-        field.setHint("Ton prénom");
+        field.setHint(hint);
         field.setTextColor(Theme.LABEL);
         field.setHintTextColor(Theme.LABEL_SECONDARY);
         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
         field.setPadding(px(18), px(12), px(18), px(12));
         field.setSoundEffectsEnabled(false);
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(20)});
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(30)});
         field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         StateListDrawable fbg = new StateListDrawable();
         GradientDrawable on = rounded(0x33FFFFFF);
@@ -934,12 +1066,10 @@ public class HomeActivity extends Activity {
         card.addView(field, new LinearLayout.LayoutParams(-1, -2));
 
         Runnable save = () -> {
-            prefs.setName(field.getText().toString());
             ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
                     .hideSoftInputFromWindow(field.getWindowToken(), 0);
             popLayer();
-            updateClock();
-            s.refresh();
+            done.done(field.getText().toString().trim());
         };
         field.setOnEditorActionListener((tv, id, ev) -> { save.run(); return true; });
         View ok = button("Enregistrer", save);

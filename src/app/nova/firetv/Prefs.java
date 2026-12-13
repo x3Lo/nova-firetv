@@ -109,6 +109,28 @@ final class Prefs {
 
     void setDynamicBackground(boolean v) { sp.edit().putBoolean("dynbg", v).apply(); }
 
+    /** Ville de la météo (vide : météo désactivée) et ses coordonnées. */
+    String city() { return sp.getString("city", ""); }
+
+    double lat() { return Double.longBitsToDouble(sp.getLong("lat", 0)); }
+
+    double lon() { return Double.longBitsToDouble(sp.getLong("lon", 0)); }
+
+    void setCity(String name, double lat, double lon) {
+        sp.edit().putString("city", name).putLong("lat", Double.doubleToLongBits(lat))
+                .putLong("lon", Double.doubleToLongBits(lon)).remove("wx").apply();
+    }
+
+    /** Dernière météo connue : « temp|code|jour(1/0)|heure en ms », pour l'afficher dès le démarrage. */
+    String weatherCache() { return sp.getString("wx", ""); }
+
+    void setWeatherCache(String v) { sp.edit().putString("wx", v).apply(); }
+
+    /** Couleur du fond (quand il ne reprend pas les couleurs de l'appli). */
+    int background() { return sp.getInt("bg", 0); }
+
+    void setBackground(int i) { sp.edit().putInt("bg", i).apply(); }
+
     /** Prénom affiché dans le bonjour de l'accueil (vide : « Bonjour » seul). */
     String name() { return sp.getString("name", "Edern"); }
 
