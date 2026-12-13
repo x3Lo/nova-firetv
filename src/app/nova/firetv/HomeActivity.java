@@ -73,6 +73,8 @@ public class HomeActivity extends Activity {
     private List<AppEntry> apps = new ArrayList<>();
     private final Set<String> visibleFavs = new java.util.HashSet<>();
     private volatile boolean loading;
+    private boolean safe;
+    private final Runnable stable = () -> CrashGuard.reset(this);
     private String appsSignature = "";
     private String focusPkg;
     private Tile firstTile;
@@ -89,6 +91,8 @@ public class HomeActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         dp = getResources().getDisplayMetrics().density;
+        CrashGuard.install(this);
+        if (CrashGuard.tripped(this)) { safeMode(); return; } // avant tout le reste : doit marcher même si Nova est cassé
         prefs = new Prefs(this);
         sounds = new Sounds(this, prefs.sounds());
 
@@ -122,6 +126,9 @@ public class HomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (safe) return;
+        h.removeCallbacks(stable);
+        h.postDelayed(stable, 20_000); // 20 s sans plantage : tout va bien
         updateClock();
         statsRow.setVisibility(prefs.showStats() ? View.VISIBLE : View.GONE);
         startStats();
@@ -131,12 +138,14 @@ public class HomeActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        sounds.release();
+        if (sounds != null) sounds.release();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        h.removeCallbacks(stable);
+        if (safe) return;
         h.removeCallbacks(tick);
         stopStats();
     }
@@ -145,6 +154,7 @@ public class HomeActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (safe) return;
         while (!layers.isEmpty()) popLayer();
         scroll.glideTo(0);
         if (firstTile != null) firstTile.requestFocus();
@@ -152,7 +162,7 @@ public class HomeActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (layers.isEmpty()) return; // un écran d'accueil ne se ferme pas
+        if (safe || layers.isEmpty()) return; // un écran d'accueil ne se ferme pas
         sounds.back();
         Layer top = layers.get(layers.size() - 1);
         if (top.onBack != null) top.onBack.run(); else popLayer();
@@ -164,6 +174,7 @@ public class HomeActivity extends Activity {
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (safe) return super.dispatchKeyEvent(e); // mode secours : navigation Android standard
         int code = e.getKeyCode();
         int dir = code == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP
                 : code == KeyEvent.KEYCODE_DPAD_DOWN ? View.FOCUS_DOWN
@@ -190,6 +201,7 @@ public class HomeActivity extends Activity {
         }
         if (code == KeyEvent.KEYCODE_MENU) {
             if (e.getAction() == KeyEvent.ACTION_UP && cur instanceof Tile
+                    && !((Tile) cur).entry.isShortcut()
                     && (layers.isEmpty() || layers.get(layers.size() - 1) == folderLayer)) {
                 sounds.select();
                 showOptions(((Tile) cur).entry);
@@ -197,6 +209,62 @@ public class HomeActivity extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    // ---------------------------------------------------------------- mode secours
+
+    /**
+     * Nova a planté plusieurs fois de suite : écran minimal (aucune appli chargée) qui propose
+     * de réactiver l'accueil Amazon. Rien n'est fait sans confirmation.
+     */
+    private void safeMode() {
+        safe = true;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(0xFF1C1C1E);
+        box.setPadding(px(120), 0, px(120), 0);
+        TextView t = text("Nova a rencontré un problème", 28, "sans-serif-medium", Theme.LABEL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.addView(t);
+        TextView d = text("L'écran d'accueil a planté plusieurs fois de suite. Tu peux réactiver "
+                + "l'accueil Amazon pour garder un Fire TV utilisable, ou réessayer Nova.", 17, "sans-serif", Theme.LABEL_SECONDARY);
+        d.setGravity(Gravity.CENTER_HORIZONTAL);
+        d.setLineSpacing(0, 1.2f);
+        d.setPadding(0, px(14), 0, px(28));
+        box.addView(d, new LinearLayout.LayoutParams(px(560), -2));
+        View retry = button("Réessayer Nova", () -> { CrashGuard.reset(this); recreate(); });
+        View amazon = button("Réactiver l'accueil Amazon", this::restoreAmazonHome);
+        box.addView(retry, new LinearLayout.LayoutParams(px(420), -2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(420), -2);
+        lp.topMargin = px(10);
+        box.addView(amazon, lp);
+        setContentView(box);
+        retry.requestFocus();
+    }
+
+    /** Réactive les deux écrans d'accueil Amazon (root), puis ouvre l'accueil Amazon. */
+    private void restoreAmazonHome() {
+        new Thread(() -> {
+            boolean ok;
+            try {
+                ok = Runtime.getRuntime().exec(new String[]{"su", "-c",
+                        "pm enable com.amazon.firehomestarter/.HomeStarterActivity && "
+                                + "pm enable com.amazon.tv.launcher/.ui.HomeActivity_vNext"}).waitFor() == 0;
+            } catch (Exception e) {
+                ok = false;
+            }
+            final boolean r = ok;
+            runOnUiThread(() -> {
+                if (!r) { toast("Accès root refusé : autorise Nova dans Magisk"); return; }
+                CrashGuard.reset(this);
+                toast("Accueil Amazon réactivé. Au prochain appui sur HOME, choisis l'accueil Amazon.");
+                try {
+                    startActivity(new Intent().setClassName("com.amazon.tv.launcher",
+                            "com.amazon.tv.launcher.ui.HomeActivity_vNext").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception ignored) { }
+            });
+        }, "nova-restore").start();
     }
 
     // ---------------------------------------------------------------- données
@@ -212,22 +280,28 @@ public class HomeActivity extends Activity {
         new Thread(() -> {
             try {
                 String sig = Apps.signature(this);
-                if (sig.equals(known)) return;
+                if (sig.equals(known)) { loading = false; return; }
                 List<AppEntry> list = Apps.load(this);
                 runOnUiThread(() -> {
-                    appsSignature = sig;
-                    apps = list;
-                    heroCache.clear();
-                    build();
+                    try {
+                        appsSignature = sig;
+                        apps = list;
+                        heroCache.clear();
+                        build();
+                    } finally {
+                        loading = false; // libéré seulement une fois l'accueil reconstruit
+                    }
                 });
-            } finally {
+            } catch (RuntimeException ex) {
                 loading = false;
+                throw ex;
             }
         }, "nova-load").start();
     }
 
     private void startStats() {
         if (!prefs.showStats() || statsThread != null) return;
+        stats.resetCpu();
         statsThread = new HandlerThread("nova-stats");
         statsThread.start();
         statsHandler = new Handler(statsThread.getLooper());
@@ -664,7 +738,7 @@ public class HomeActivity extends Activity {
 
     /** Écran Réglages façon tvOS (Fire TV + Nova). */
     private void openSettings() {
-        SettingsScreen s = new SettingsScreen(this, sounds);
+        SettingsScreen s = new SettingsScreen(this);
         SettingsScreen.Page home = new SettingsScreen.Page("Réglages", () -> {
                 List<SettingsScreen.Row> r = new ArrayList<>();
                 r.add(link("Écran d'accueil", R.drawable.ic_nova,
@@ -739,7 +813,7 @@ public class HomeActivity extends Activity {
                         "Écran noir avec l'heure et la date, discrètes. Elles changent de place chaque minute pour ne pas marquer l'écran.",
                         Dream.NOVA.equals(cur), () -> Dream.set(this, Dream.NOVA, ok -> afterDream(s, ok))));
                 r.add(choice("Aucun", R.drawable.ic_display,
-                        "Rien ne s'affiche : l'accueil reste à l'écran jusqu'à la mise en veille du Fire TV.",
+                        "Pas d'économiseur : le Fire TV se met en veille après " + screenOffMinutes() + " minutes sans activité.",
                         Dream.NONE.equals(cur), () -> Dream.set(this, Dream.NONE, ok -> afterDream(s, ok))));
                 r.add(choice("Photos Amazon", R.drawable.ic_apps,
                         "L'économiseur d'origine du Fire TV, avec ses photos.",
@@ -751,6 +825,12 @@ public class HomeActivity extends Activity {
     private void afterDream(SettingsScreen s, boolean ok) {
         if (!ok) toast("Accès root refusé : autorise Nova dans Magisk");
         s.refresh();
+    }
+
+    /** Délai avant économiseur (ou veille s'il n'y en a pas), réglé dans le système. */
+    private int screenOffMinutes() {
+        int ms = android.provider.Settings.System.getInt(getContentResolver(), "screen_off_timeout", 300_000);
+        return Math.max(1, Math.round(ms / 60_000f));
     }
 
     private String versionName() {
@@ -776,7 +856,7 @@ public class HomeActivity extends Activity {
     }
 
     private SettingsScreen.Row fireRow(String label, int glyph, String desc, String screen) {
-        return link(label, glyph, desc, () -> launch(Apps.setting(screen)));
+        return link(label, glyph, desc, () -> launch(Apps.setting(screen, label)));
     }
 
     private SettingsScreen.Row toggle(String label, int glyph, String desc, boolean on, Runnable action) {

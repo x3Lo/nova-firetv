@@ -46,7 +46,6 @@ final class SettingsScreen extends FrameLayout implements Runnable {
     }
 
     private final float dp;
-    private final Sounds sounds;
     private final TextView title, desc;
     private final ImageView icon;
     private final LinearLayout list;
@@ -57,9 +56,8 @@ final class SettingsScreen extends FrameLayout implements Runnable {
     private long last;
     private final Runnable fadeIn = this::run;
 
-    SettingsScreen(Context c, Sounds sounds) {
+    SettingsScreen(Context c) {
         super(c);
-        this.sounds = sounds;
         dp = c.getResources().getDisplayMetrics().density;
         setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xFF2C2C2E, 0xFF1C1C1E, 0xFF111113}));

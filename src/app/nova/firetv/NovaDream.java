@@ -78,6 +78,7 @@ public class NovaDream extends DreamService {
 
     /** Chaque minute : fondu sortant, nouvelle heure et nouvelle place, fondu entrant. */
     private void tick() {
+        if (root.getWidth() == 0) { h.postDelayed(tick, 100); return; } // écran pas encore mesuré
         if (block.getAlpha() > 0f) {
             moving = true;
             animateTo(0f);

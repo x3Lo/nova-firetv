@@ -20,6 +20,9 @@ final class Stats {
     private long prevIdle = -1, prevTotal = -1;
     private File thermal;
 
+    /** Repart de zéro (sinon la 1re mesure serait une moyenne sur tout le temps passé ailleurs). */
+    void resetCpu() { prevTotal = -1; prevIdle = -1; }
+
     void refresh(Context c) {
         readTemp();
         readCpu();

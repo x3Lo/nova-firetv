@@ -62,11 +62,11 @@ final class Apps {
     static final String SET_DEVICE = ".tv.device.DeviceActivity";
 
     /** Raccourci vers un écran de Réglages du Fire TV ; les écrans protégés par Amazon s'ouvrent via root. */
-    static AppEntry setting(String cls) {
+    static AppEntry setting(String cls, String label) {
         String p = "com.amazon.tv.settings.v2";
         AppEntry e = new AppEntry();
         e.pkg = "settings:" + cls;
-        e.label = cls;
+        e.label = label;
         if (cls.equals(SET_DISPLAY) || cls.equals(SET_PREFS)) {
             e.rootComponent = p + "/" + cls;
         } else {

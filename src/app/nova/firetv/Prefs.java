@@ -38,7 +38,27 @@ final class Prefs {
                     .putString("fav", join(Arrays.asList(DEFAULT_FAVORITES)))
                     .putString("hidden", join(Arrays.asList(DEFAULT_HIDDEN)))
                     .putBoolean("init", true)
+                    .putString("hiddenDefaults", join(Arrays.asList(DEFAULT_HIDDEN)))
                     .apply();
+        } else {
+            applyNewHiddenDefaults();
+        }
+    }
+
+    /**
+     * Si une nouvelle version de Nova ajoute des applis à masquer par défaut, on les masque aussi
+     * ici, mais seulement celles-là : une appli que tu as réaffichée toi-même le reste.
+     */
+    private void applyNewHiddenDefaults() {
+        Set<String> applied = new HashSet<>(split(sp.getString("hiddenDefaults", "")));
+        Set<String> h = hidden();
+        boolean changed = false;
+        for (String p : DEFAULT_HIDDEN) {
+            if (applied.add(p)) { h.add(p); changed = true; }
+        }
+        if (changed) {
+            sp.edit().putString("hidden", join(new ArrayList<>(h)))
+                    .putString("hiddenDefaults", join(new ArrayList<>(applied))).apply();
         }
     }
 

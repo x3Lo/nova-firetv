@@ -15,7 +15,6 @@ final class AppEntry {
     Drawable banner;      // bannière 16:9 officielle de l'appli, réduite (peut être null)
     Drawable icon;        // icône de l'appli, réduite (peut être null)
     int glyph;            // icône vectorielle (réglages, dossier), 0 si aucune
-    String desc;          // description (écran Réglages)
     List<Drawable> minis; // aperçu des icônes d'un dossier
     boolean captionAlways; // nom toujours visible sous la tuile (dossiers)
 
